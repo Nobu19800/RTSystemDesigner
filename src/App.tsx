@@ -2497,73 +2497,79 @@ const deleteServiceInterface =
    * Configuration Update
    * ======================================================= */
 
-  const updateConfiguration =
-    useCallback(
-      (
-        index:
-          number,
+/* =======================================================
+ * Configuration
+ * ======================================================= */
 
-        value:
-          string
-      ) => {
+/* Add Configuration */
 
-        if (!selectedNodeId) {
-          return;
-        }
+  const addConfiguration = useCallback(() => {
+    if (!selectedNodeId) return;
 
+    updateRTCData(selectedNodeId, (data) => {
+      const configuration = data.configuration ?? [];
 
-        updateRTCData(
-          selectedNodeId,
+      let index = 1;
+      let name = `config${index}`;
 
-          (data) => {
+      while (configuration.some((config) => config.name === name)) {
+        index++;
+        name = `config${index}`;
+      }
 
-            const configuration =
-              data.configuration.map(
-                (
-                  config,
-                  currentIndex
-                ) => {
-
-                  if (
-                    currentIndex !==
-                    index
-                  ) {
-
-                    return config;
-
-                  }
+      return {
+        ...data,
+        configuration: [
+          ...configuration,
+          {
+            name,
+            value: '',
+          },
+        ],
+      };
+    });
+  }, [selectedNodeId, updateRTCData]);
 
 
-                  return {
+  /* Update Configuration */
 
-                    ...config,
+  const updateConfiguration = useCallback(
+    (
+      index: number,
+      field: 'name' | 'value',
+      value: string
+    ) => {
+      if (!selectedNodeId) return;
 
-                    value,
+      updateRTCData(selectedNodeId, (data) => ({
+        ...data,
+        configuration: data.configuration.map(
+          (config, currentIndex) =>
+            currentIndex === index
+              ? { ...config, [field]: value }
+              : config
+        ),
+      }));
+    },
+    [selectedNodeId, updateRTCData]
+  );
 
-                  };
 
-                }
-              );
+  /* Delete Configuration */
 
+  const deleteConfiguration = useCallback(
+    (index: number) => {
+      if (!selectedNodeId) return;
 
-            return {
-
-              ...data,
-
-              configuration,
-
-            };
-
-          }
-        );
-
-      },
-
-      [
-        selectedNodeId,
-        updateRTCData,
-      ],
-    );
+      updateRTCData(selectedNodeId, (data) => ({
+        ...data,
+        configuration: data.configuration.filter(
+          (_, currentIndex) => currentIndex !== index
+        ),
+      }));
+    },
+    [selectedNodeId, updateRTCData]
+  );
 
 
   /* =======================================================
@@ -2703,7 +2709,7 @@ const deleteServiceInterface =
         <div>
 
           <span>
-            OpenRTM Visual System Designer
+            RTSystem Visual System Designer
           </span>
 
 
@@ -2754,10 +2760,7 @@ const deleteServiceInterface =
                 )
             }
 
-            disabled={
-              rtcTemplates.length ===
-              0
-            }
+            
           >
             + RTC追加
           </button>
@@ -3313,77 +3316,98 @@ const deleteServiceInterface =
 
 
               {/* =========================================
-                  Configuration
-                  ========================================= */}
+                Configuration
+                ========================================= */}
 
-              {
-                propertyTab ===
-                'configuration'
-                &&
-                (
+            {propertyTab === 'configuration' && (
+              <div className="property-content">
 
-                  <div className="property-content">
+                {/* Add Configuration */}
 
-                    {
-                      selectedRTC
-                        .configuration
-                        .length === 0
-                      &&
-                      (
-                        <div className="empty-message">
-
-                          Configuration parameterはありません。
-
-                        </div>
-                      )
-                    }
-
-
-                    {
-                      selectedRTC
-                        .configuration
-                        .map(
-                          (
-                            config,
-                            index
-                          ) => (
-
-                            <div
-                              className="configuration-item"
-
-                              key={
-                                `${config.name}-${index}`
-                              }
-                            >
-
-                              <label>
-                                {config.name}
-                              </label>
-
-                              <input
-                                value={
-                                  config.value
-                                }
-
-                                onChange={
-                                  (event) =>
-                                    updateConfiguration(
-                                      index,
-                                      event.target.value
-                                    )
-                                }
-                              />
-
-                            </div>
-
-                          )
-                        )
-                    }
-
+                <div className="port-add-section">
+                  <div className="property-section">
+                    Add Configuration Parameter
                   </div>
 
-                )
-              }
+                  <div className="port-add-buttons">
+                    <button
+                      type="button"
+                      className="small-action-button"
+                      onClick={addConfiguration}
+                    >
+                      + Configuration
+                    </button>
+                  </div>
+                </div>
+
+                {/* Empty Configuration */}
+
+                {selectedRTC.configuration.length === 0 && (
+                  <div className="empty-message">
+                    Configuration parameterはありません。
+                  </div>
+                )}
+
+                {/* Configuration Parameters */}
+
+                {selectedRTC.configuration.map((config, index) => (
+                  <div
+                    className="port-property"
+                    key={index}
+                  >
+                    <div className="property-section">
+                      Configuration Parameter
+                    </div>
+
+                    {/* Parameter Name */}
+
+                    <label>
+                      Parameter Name
+                    </label>
+
+                    <input
+                      value={config.name}
+                      onChange={(event) =>
+                        updateConfiguration(
+                          index,
+                          'name',
+                          event.target.value
+                        )
+                      }
+                    />
+
+                    {/* Parameter Value */}
+
+                    <label>
+                      Parameter Value
+                    </label>
+
+                    <input
+                      value={config.value}
+                      onChange={(event) =>
+                        updateConfiguration(
+                          index,
+                          'value',
+                          event.target.value
+                        )
+                      }
+                    />
+
+                    {/* Delete Configuration */}
+
+                    <button
+                      type="button"
+                      className="delete-port-button"
+                      onClick={() => deleteConfiguration(index)}
+                    >
+                      Configuration削除
+                    </button>
+
+                  </div>
+                ))}
+
+              </div>
+            )}
 
 
               {/* =========================================
