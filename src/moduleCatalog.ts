@@ -1,6 +1,6 @@
-import type { RTCNodeData, RTCPort } from './rtcTypes';
+import type { RTCInstalledLaunch, RTCNodeData, RTCPort } from './rtcTypes';
 
-type CatalogModule = Pick<RTCNodeData, 'moduleKind' | 'name' | 'ports' | 'catalogId' | 'ros2' | 'rtcBuilder'> & {
+type CatalogModule = Pick<RTCNodeData, 'moduleKind' | 'name' | 'ports' | 'catalogId' | 'ros2' | 'rtcBuilder' | 'launch'> & {
   description: string;
   notes?: string;
   repositoryUrl?: string;
@@ -17,6 +17,8 @@ type RtcEntry = {
   vendor?: string;
   version?: string;
   language?: string;
+  launch?: RTCInstalledLaunch | null;
+  source?: unknown;
   repositoryUrl?: string;
   rtcXmlUrl?: string;
   directoryUrl?: string;
@@ -54,6 +56,7 @@ export function readRtcCatalog(value: unknown): CatalogModule[] {
             polarity: item.direction.toLowerCase() === 'provider' ? 'provider' : 'consumer' })) });
     }
     return { moduleKind: 'rtc', name: entry.componentName, ports,
+      launch: entry.launch?.kind === 'installed' ? entry.launch : undefined, source: entry.source,
       rtcBuilder: { basic: {
         'Module Overview': entry.description ?? '', Category: entry.category ?? '',
         'Vendor *': entry.vendor ?? '', 'Version *': entry.version ?? '', Language: entry.language ?? '',

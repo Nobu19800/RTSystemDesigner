@@ -388,7 +388,17 @@ function RTCEditor() {
 
 
   const jsonFileInputRef = useRef<HTMLInputElement>(null);
-  const [catalogTemplates, setCatalogTemplates] = useState<RTCTemplate[]>([]);
+  const [catalogsByKind, setCatalogsByKind] = useState<Partial<Record<string, RTCTemplate[]>>>({});
+  const sampleTemplates = catalogsByKind.openrtm_samples ?? [];
+  const rtcIdentity = (template: RTCTemplate) =>
+    JSON.stringify([template.name.trim(), template.rtcBuilder?.basic?.Language?.trim().toLowerCase() ?? '']);
+  const sampleIdentities = new Set(sampleTemplates.map(rtcIdentity));
+  const catalogTemplates = [
+    ...(catalogsByKind.rtc ?? []).filter(template => !sampleIdentities.has(rtcIdentity(template))),
+    ...sampleTemplates,
+    ...(catalogsByKind.hakoniwa ?? []),
+    ...(catalogsByKind.ros2 ?? []),
+  ];
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogMessage, setCatalogMessage] = useState('');
   const [catalogProfileFallback, setCatalogProfileFallback] = useState<RTCTemplate>();
@@ -1604,6 +1614,7 @@ const updateRTCType =
     setCatalogProfileFallback(undefined);
     const catalogs = [
       { kind: 'rtc', label: 'RTC', read: readRtcCatalog },
+      { kind: 'openrtm_samples', label: 'OpenRTM サンプル', read: readRtcCatalog },
       { kind: 'hakoniwa', label: 'Hakoniwa', read: readHakoniwaCatalog },
       { kind: 'ros2', label: 'ROS 2', read: (value: unknown) => readRos2Catalog(value).map(node => ({
         moduleKind: 'ros2' as const, catalogId: node.catalogId, name: node.executable, ports: ros2Ports(node),
@@ -1623,23 +1634,23 @@ const updateRTCType =
         implementation: { ...createDefaultImplementation(), summary: description, notes: notes ?? '' },
       }));
     }));
-    const loaded: RTCTemplate[] = [];
+    const loaded: Partial<Record<string, RTCTemplate[]>> = {};
+    let loadedCount = 0;
     const failed: string[] = [];
-    const loadedKinds = new Set<string>();
     results.forEach((result, index) => {
       const { kind, label } = catalogs[index];
       if (result.status === 'fulfilled') {
-        loaded.push(...result.value);
-        loadedKinds.add(kind);
+        loaded[kind] = result.value;
+        loadedCount += result.value.length;
       } else {
         const reason = result.reason instanceof Error ? result.reason.message : String(result.reason);
         failed.push(`${label} (${reason})`);
       }
     });
-    setCatalogTemplates(previous => [...previous.filter(module => !loadedKinds.has(module.moduleKind ?? 'rtc')), ...loaded]);
+    setCatalogsByKind(previous => ({ ...previous, ...loaded }));
     setCatalogMessage(failed.length
-      ? `${loaded.length} 件読み込み。取得失敗: ${failed.join('、')}`
-      : `RTC・箱庭・ROS 2 のカタログから ${loaded.length} 件を読み込みました。`);
+      ? `${loadedCount} 件読み込み。取得失敗: ${failed.join('、')}`
+      : `RTC・OpenRTM サンプル・箱庭・ROS 2 のカタログから ${loadedCount} 件を読み込みました。`);
     setCatalogLoading(false);
   };
 
@@ -4335,7 +4346,7 @@ const deleteServiceInterface =
 
               <div className="rtc-catalog-search">
                 <button className="rtc-create-new-button" disabled={catalogLoading} onClick={loadModuleCatalogs}>
-                  {catalogLoading ? 'カタログ取得中…' : 'カタログ読込（RTC・箱庭・ROS 2）'}
+                  {catalogLoading ? 'カタログ取得中…' : 'カタログ読込（RTC・OpenRTM サンプル・箱庭・ROS 2）'}
                 </button>
                 {catalogMessage && <p role="status">{catalogMessage}</p>}
                 {catalogProfileFallback && !catalogLoading && (
@@ -4352,9 +4363,10 @@ const deleteServiceInterface =
               <div className="rtc-list">
 
                 {
-                  [...rtcTemplates, ...catalogTemplates].filter(template =>
-                    `${template.name} ${template.ros2?.package ?? ""}`.toLowerCase().includes(moduleQuery.trim().toLowerCase())
-                  ).map(
+                  [...rtcTemplates, ...catalogTemplates].filter(template => {
+                    const text = [template.name, template.ros2?.package, template.rtcBuilder?.basic?.Language].join(' ').toLowerCase();
+                    return moduleQuery.trim().toLowerCase().split(/\s+/).every(word => text.includes(word));
+                  }).map(
                     (
                       rtc,
                       index
@@ -4381,6 +4393,9 @@ const deleteServiceInterface =
                           {rtc.name}
                           {rtc.moduleKind === 'ros2' && ` · ROS 2 / ${rtc.ros2?.package ?? ''}`}
 
+                          {(rtc.moduleKind ?? 'rtc') === 'rtc' && rtc.rtcBuilder?.basic?.Language &&
+                            ` · ${rtc.rtcBuilder.basic.Language}`}
+                          {sampleTemplates.includes(rtc) && ' · OpenRTM サンプル'}
                         </div>
 
 

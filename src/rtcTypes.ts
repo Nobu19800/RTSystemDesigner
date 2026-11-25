@@ -89,6 +89,12 @@ export type RTCDeployment = {
   environment: string;
 };
 
+export type RTCInstalledLaunch = {
+  kind: 'installed';
+  deployment?: RTCDeployment;
+  platforms?: Partial<Record<'windows' | 'linux', RTCDeployment>>;
+};
+
 
 /* =========================================================
  * rtc.conf
@@ -147,6 +153,7 @@ export type RTCImplementationSpec = {
  * ========================================================= */
 
 export type RTCNodeData = {
+  launch?: RTCInstalledLaunch;
   moduleKind?: ModuleKind;
   rtcBuilder?: RTCBuilderProfile;
   catalogId?: string;
