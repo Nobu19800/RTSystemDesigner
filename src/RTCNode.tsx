@@ -1,6 +1,8 @@
+import { useLayoutEffect } from 'react';
 import {
   Handle,
   Position,
+  useUpdateNodeInternals,
   type NodeProps,
 } from '@xyflow/react';
 
@@ -8,12 +10,14 @@ import type {
   RTCNodeData,
   RTCDataPort,
   RTCServicePort,
+  RTCPort,
 } from './rtcTypes';
 
 import './App.css';
 
 
 export default function RTCNode({
+  id,
   data,
   selected,
 }: NodeProps) {
@@ -21,6 +25,28 @@ export default function RTCNode({
   const rtc =
     data as RTCNodeData;
 
+
+  const updateNodeInternals = useUpdateNodeInternals();
+  useLayoutEffect(() => updateNodeInternals(id), [id, rtc.moduleKind, rtc.ports, updateNodeInternals]);
+
+  const portPosition = (port: RTCPort): Position => {
+    if ((rtc.moduleKind ?? 'rtc') === 'rtc') {
+      switch (port.profile?.Position) {
+        case 'LEFT': return Position.Left;
+        case 'RIGHT': return Position.Right;
+        case 'TOP': return Position.Top;
+        case 'BOTTOM': return Position.Bottom;
+      }
+    }
+    return port.portType === 'data' && port.direction === 'out' ? Position.Right : Position.Left;
+  };
+
+  const sideHandle = (port: RTCPort, type: 'source' | 'target') => {
+    const position = portPosition(port);
+    if (position === Position.Top || position === Position.Bottom) return null;
+    return <Handle id={port.id} type={type} position={position} title={port.name}
+      className={port.portType === 'data' ? 'data-handle' : 'service-handle'} />;
+  };
 
   /* =======================================================
    * Data Ports
@@ -67,6 +93,7 @@ export default function RTCNode({
       className={[
         'rtc-node',
         rtc.moduleKind === 'hakoniwa' ? 'hakoniwa-node' : '',
+        rtc.moduleKind === 'ros2' ? 'ros2-node' : '',
 
         `rtc-state-${rtc.state.toLowerCase()}`,
 
@@ -83,7 +110,7 @@ export default function RTCNode({
       <div className="rtc-header">
 
         <div className="rtc-title">
-          {rtc.name}
+          {rtc.name}{rtc.moduleKind === 'ros2' && ' · ROS 2'}
         </div>
 
         <div className="rtc-instance">
@@ -129,12 +156,7 @@ export default function RTCNode({
                         key={port.id}
                       >
 
-                        <Handle
-                          type="target"
-                          position={Position.Left}
-                          id={port.id}
-                          className="data-handle"
-                        />
+                        {sideHandle(port, 'target')}
 
                         <div className="port-info">
 
@@ -182,12 +204,7 @@ export default function RTCNode({
 
                         </div>
 
-                        <Handle
-                          type="source"
-                          position={Position.Right}
-                          id={port.id}
-                          className="data-handle"
-                        />
+                        {sideHandle(port, 'source')}
 
                       </div>
 
@@ -227,23 +244,13 @@ export default function RTCNode({
                       key={port.id}
                     >
 
-                      <Handle
-                        type="source"
-                        position={Position.Left}
-                        id={port.id}
-                        className="service-handle"
-                      />
+                      {sideHandle(port, 'source')}
 
-                      <Handle
-                        type="target"
-                        position={Position.Left}
-                        id={port.id}
-                        className="service-handle"
-                      />
+                      {sideHandle(port, 'target')}
 
 
                       <div className="service-port-name">
-                        {port.name}
+                        {port.rosInterfaceKind ? `${port.rosInterfaceKind}: ${port.name}` : port.name}
                       </div>
 
 
@@ -306,6 +313,16 @@ export default function RTCNode({
         )
       }
 
+      {[Position.Top, Position.Bottom].flatMap(position => {
+        const ports = rtc.ports.filter(port => portPosition(port) === position);
+        return ports.flatMap((port, index) => {
+          const types = port.portType === 'service' ? ['source', 'target'] as const
+            : [port.direction === 'in' ? 'target' : 'source'] as const;
+          return types.map(type => <Handle key={port.id + type} id={port.id} type={type} position={position}
+            title={port.name} style={{ left: `${100 * (index + 1) / (ports.length + 1)}%` }}
+            className={port.portType === 'data' ? 'data-handle' : 'service-handle'} />);
+        });
+      })}
     </div>
   );
 }

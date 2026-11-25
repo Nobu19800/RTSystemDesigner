@@ -457,6 +457,7 @@ textarea {
 
 .property-tabs {
   display: flex;
+  flex-wrap: wrap;
 
   overflow-x: auto;
 
@@ -525,6 +526,40 @@ textarea {
 
 .property-content textarea {
   resize: vertical;
+}
+
+.property-content .rtc-profile-field > :is(input, textarea, select) {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.property-content .rtc-profile-radio input,
+.property-content .rtc-profile-toggle input {
+  width: auto;
+  margin-right: 6px;
+}
+
+.property-content .rtc-profile-radio label {
+  display: inline-flex;
+  margin: 4px 12px 4px 0;
+}
+
+.property-content .rtc-xml-editor {
+  font-family: ui-monospace, monospace;
+}
+
+.rtc-settings-table {
+  width: 100%;
+  border-collapse: collapse;
+  overflow-wrap: anywhere;
+}
+
+.rtc-settings-table :is(th, td) {
+  padding: 4px;
+  border-bottom: 1px solid #ccc;
+  text-align: left;
 }
 
 .property-content input[readonly] {
@@ -651,6 +686,18 @@ textarea {
   cursor: pointer;
 
   font-size: 22px;
+}
+
+.rtc-catalog-search {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding-top: 12px;
+  border-top: 1px solid #cbd5e1;
+}
+
+.rtc-catalog-search label {
+  font-weight: 600;
 }
 
 .rtc-list {
@@ -902,3 +949,5 @@ textarea {
 .property-content select { width: 100%; padding: 7px; border: 1px solid #aaa; border-radius: 4px; font-size: 12px; }
 .hakoniwa-node { border-color: #439b69; }
 .hakoniwa-node .rtc-header { background: #e8f6ec; }
+.ros2-node { border-color: #526fc5; }
+.ros2-node .rtc-header { background: #edf1fc; }

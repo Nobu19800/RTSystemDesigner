@@ -1,4 +1,6 @@
-export type ModuleKind = 'rtc' | 'hakoniwa';
+import type { RTCBuilderProfile } from './RTCProfileSettings';
+
+export type ModuleKind = 'rtc' | 'hakoniwa' | 'ros2';
 
 export type RTCState =
   | 'ACTIVE'
@@ -22,6 +24,7 @@ export type RTCDataPort = {
     | 'out';
 
   dataType: string;
+  profile?: Record<string, string>;
   channelId?: number;
 };
 
@@ -34,6 +37,7 @@ export type RTCServiceInterface = {
   name: string;
 
   interfaceType: string;
+  profile?: Record<string, string>;
 
   polarity:
     | 'consumer'
@@ -46,6 +50,7 @@ export type RTCServiceInterface = {
  * ========================================================= */
 
 export type RTCServicePort = {
+  rosInterfaceKind?: 'service' | 'action';
   id: string;
 
   name: string;
@@ -55,6 +60,7 @@ export type RTCServicePort = {
 
   interfaces:
     RTCServiceInterface[];
+  profile?: Record<string, string>;
 };
 
 
@@ -103,6 +109,7 @@ export type RTCConfiguration = {
   name: string;
 
   value: string;
+  profile?: Record<string, string>;
 };
 
 
@@ -141,6 +148,15 @@ export type RTCImplementationSpec = {
 
 export type RTCNodeData = {
   moduleKind?: ModuleKind;
+  rtcBuilder?: RTCBuilderProfile;
+  catalogId?: string;
+  ros2?: {
+    package: string;
+    executable: string;
+    namespace: string;
+    parametersFile?: string;
+    catalogLaunchAvailable?: boolean;
+  };
   name: string;
 
   instanceName: string;
