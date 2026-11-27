@@ -213,6 +213,19 @@ textarea {
   color: #666;
 }
 
+.rtc-host {
+  margin-top: 4px;
+  padding: 2px 6px;
+  width: fit-content;
+  max-width: 100%;
+  box-sizing: border-box;
+  border-radius: 4px;
+  background: #e0e9f5;
+  color: #243b53;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
 .rtc-state {
   margin-top: 4px;
 

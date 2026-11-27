@@ -25,9 +25,10 @@ export default function RTCNode({
   const rtc =
     data as RTCNodeData;
 
+  const host = rtc.deployment?.host?.trim();
 
   const updateNodeInternals = useUpdateNodeInternals();
-  useLayoutEffect(() => updateNodeInternals(id), [id, rtc.moduleKind, rtc.ports, updateNodeInternals]);
+  useLayoutEffect(() => updateNodeInternals(id), [id, host, rtc.moduleKind, rtc.ports, updateNodeInternals]);
 
   const portPosition = (port: RTCPort): Position => {
     if ((rtc.moduleKind ?? 'rtc') === 'rtc') {
@@ -116,6 +117,12 @@ export default function RTCNode({
         <div className="rtc-instance">
           {rtc.instanceName}
         </div>
+
+        {host && (
+          <div className="rtc-host" title={host}>
+            Host: {host}
+          </div>
+        )}
 
         <div className="rtc-state">
           {rtc.state}

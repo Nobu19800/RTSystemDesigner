@@ -1,4 +1,4 @@
-import type { RTCPort } from './rtcTypes';
+import type { Ros2CatalogParameter, RTCPort } from './rtcTypes';
 
 type Interface = { name: string; dataType?: string };
 type CatalogNode = {
@@ -8,8 +8,10 @@ type CatalogNode = {
   executable: string;
   description: string;
   interfaceSummary: string;
+  source?: { reviewNote?: string };
   topics: (Interface & { direction: 'input' | 'output' })[];
-  servicesAndActions: (Interface & { kind: 'service' | 'action' })[];
+  servicesAndActions: (Interface & { kind: 'service' | 'action'; role?: 'client' | 'server' })[];
+  parameters?: Ros2CatalogParameter[];
   launch: unknown;
 };
 
@@ -26,7 +28,11 @@ export function readRos2Catalog(value: unknown): CatalogNode[] {
       || node.topics.some(topic => typeof topic?.name !== 'string'
         || !['input', 'output'].includes(topic.direction))
       || node.servicesAndActions.some(service => typeof service?.name !== 'string'
-        || !['service', 'action'].includes(service.kind))) {
+        || !['service', 'action'].includes(service.kind)
+        || (service.role !== undefined && !['client', 'server'].includes(service.role)))
+      || (node.parameters !== undefined && (!Array.isArray(node.parameters)
+        || node.parameters.some(parameter => typeof parameter?.name !== 'string'
+          || typeof parameter.type !== 'string')))) {
       throw new Error('ROS 2 カタログのノード形式が不正です。');
     }
   }
@@ -42,7 +48,10 @@ export function ros2Ports(node: CatalogNode): RTCPort[] {
     ...node.servicesAndActions.map((service, i): RTCPort => ({
       id: `${service.kind}-${i + 1}`, name: service.name, portType: 'service',
       rosInterfaceKind: service.kind,
-      interfaces: [{ name: service.name, interfaceType: service.dataType ?? '', polarity: 'provider' }],
+      interfaces: [{
+        name: service.name, interfaceType: service.dataType ?? '',
+        polarity: service.role === 'client' ? 'consumer' : 'provider',
+      }],
     })),
   ];
 }

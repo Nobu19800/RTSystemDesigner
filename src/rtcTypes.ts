@@ -152,6 +152,12 @@ export type RTCImplementationSpec = {
  * RTC Node Data
  * ========================================================= */
 
+export type Ros2CatalogParameter = {
+  name: string;
+  type: string;
+  default?: string | number | boolean | (string | number | boolean)[];
+};
+
 export type RTCNodeData = {
   launch?: RTCInstalledLaunch;
   moduleKind?: ModuleKind;
@@ -163,6 +169,7 @@ export type RTCNodeData = {
     namespace: string;
     parametersFile?: string;
     catalogLaunchAvailable?: boolean;
+    catalogParameters?: Ros2CatalogParameter[];
   };
   name: string;
 

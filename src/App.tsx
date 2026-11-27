@@ -403,6 +403,13 @@ function RTCEditor() {
   const [catalogMessage, setCatalogMessage] = useState('');
   const [catalogProfileFallback, setCatalogProfileFallback] = useState<RTCTemplate>();
   const [moduleQuery, setModuleQuery] = useState('');
+  const [moduleKindFilter, setModuleKindFilter] = useState<ModuleKind | 'all'>('all');
+  const moduleSearchWords = moduleQuery.trim().toLowerCase().split(/\s+/);
+  const matchingModules = [...rtcTemplates, ...catalogTemplates].filter(template => {
+    if (moduleKindFilter !== 'all' && (template.moduleKind ?? 'rtc') !== moduleKindFilter) return false;
+    const text = [template.name, template.ros2?.package, template.rtcBuilder?.basic?.Language].join(' ').toLowerCase();
+    return moduleSearchWords.every(word => text.includes(word));
+  });
   const [designIdentity, setDesignIdentity] = useState({
     id: 'rtsystem', name: 'RTSystemDesigner', description: '',
   });
@@ -1618,9 +1625,10 @@ const updateRTCType =
       { kind: 'hakoniwa', label: 'Hakoniwa', read: readHakoniwaCatalog },
       { kind: 'ros2', label: 'ROS 2', read: (value: unknown) => readRos2Catalog(value).map(node => ({
         moduleKind: 'ros2' as const, catalogId: node.catalogId, name: node.executable, ports: ros2Ports(node),
-        description: node.description, notes: node.interfaceSummary,
+        description: node.description,
+        notes: [node.interfaceSummary, node.source?.reviewNote].filter(Boolean).join('\n\n'),
         ros2: { package: node.package, executable: node.executable, namespace: '/',
-          catalogLaunchAvailable: node.launch != null },
+          catalogLaunchAvailable: node.launch != null, catalogParameters: node.parameters },
       })) },
     ] as const;
     const results = await Promise.allSettled(catalogs.map(async ({ kind, read }) => {
@@ -3520,6 +3528,21 @@ const deleteServiceInterface =
 
             {propertyTab === 'configuration' && (
               <div className="property-content">
+                {selectedRTC.moduleKind === 'ros2' && !!selectedRTC.ros2?.catalogParameters?.length && (
+                  <section>
+                    <div className="property-section">カタログの ROS 2 パラメーター</div>
+                    <p>型と既定値の参照欄です。上書きする値は下の Configuration に追加します。</p>
+                    <table className="rtc-settings-table">
+                      <thead><tr><th scope="col">名前</th><th scope="col">型</th><th scope="col">既定値</th></tr></thead>
+                      <tbody>{selectedRTC.ros2.catalogParameters.map(parameter => (
+                        <tr key={parameter.name}>
+                          <td>{parameter.name}</td><td>{parameter.type}</td>
+                          <td>{parameter.default === undefined ? '—' : JSON.stringify(parameter.default)}</td>
+                        </tr>
+                      ))}</tbody>
+                    </table>
+                  </section>
+                )}
 
                 {/* Add Configuration */}
 
@@ -4355,18 +4378,24 @@ const deleteServiceInterface =
                     setCatalogProfileFallback(undefined);
                   }}>カタログの基本情報だけで追加</button>
                 )}
+                <label htmlFor="module-kind-filter">モジュール種別</label>
+                <select id="module-kind-filter" value={moduleKindFilter}
+                  onChange={event => setModuleKindFilter(event.target.value as ModuleKind | 'all')}>
+                  <option value="all">すべて</option>
+                  <option value="rtc">RTC</option>
+                  <option value="ros2">ROS 2 ノード</option>
+                  <option value="hakoniwa">箱庭アセット</option>
+                </select>
                 <label htmlFor="module-list-search">モジュール候補を絞り込む</label>
                 <input id="module-list-search" placeholder="モジュール名・パッケージ名"
                   value={moduleQuery} onChange={event => setModuleQuery(event.target.value)} />
               </div>
 
               <div className="rtc-list">
+                {!catalogLoading && matchingModules.length === 0 && <p role="status">条件に一致するモジュールがありません。</p>}
 
                 {
-                  [...rtcTemplates, ...catalogTemplates].filter(template => {
-                    const text = [template.name, template.ros2?.package, template.rtcBuilder?.basic?.Language].join(' ').toLowerCase();
-                    return moduleQuery.trim().toLowerCase().split(/\s+/).every(word => text.includes(word));
-                  }).map(
+                  matchingModules.map(
                     (
                       rtc,
                       index
@@ -4391,6 +4420,7 @@ const deleteServiceInterface =
                         <div className="rtc-list-name">
 
                           {rtc.name}
+                          {rtc.moduleKind === 'hakoniwa' && ' · 箱庭アセット'}
                           {rtc.moduleKind === 'ros2' && ` · ROS 2 / ${rtc.ros2?.package ?? ''}`}
 
                           {(rtc.moduleKind ?? 'rtc') === 'rtc' && rtc.rtcBuilder?.basic?.Language &&
