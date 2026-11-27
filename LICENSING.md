@@ -1,5 +1,7 @@
 # Licensing / ライセンス
 
+Production builds include `THIRD-PARTY-LICENSES.txt` at the site root. It contains the copyright notices and license texts from the npm packages included in the browser bundle.
+
 ```text
 Copyright (C) 2026
     Nobuhiko Miyamoto
