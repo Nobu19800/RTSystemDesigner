@@ -79,6 +79,14 @@ textarea {
   gap: 8px;
 }
 
+.language-select {
+  padding: 6px 8px;
+  border: 1px solid #999;
+  border-radius: 4px;
+  background: #fff;
+  color: #222;
+}
+
 .add-rtc-button {
   padding: 8px 16px;
 
@@ -522,6 +530,15 @@ textarea {
   font-size: 11px;
 
   font-weight: bold;
+}
+
+.module-source-links {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
 }
 
 .property-content input,

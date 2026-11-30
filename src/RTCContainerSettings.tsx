@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n';
 import { useState } from 'react';
 import { Choice, Toggle } from './RTCProfileSettings';
 
@@ -59,6 +60,7 @@ export default function RTCContainerSettingsEditor({ name, overview, settings, u
   settings: RTCContainerSettings;
   update: (settings: RTCContainerSettings) => void;
 }) {
+  const { t } = useLanguage();
   const [selected, select] = useState('');
   const [error, setError] = useState('');
   const [repository, setRepository] = useState({ url: '', branch: '' });
@@ -70,7 +72,7 @@ export default function RTCContainerSettingsEditor({ name, overview, settings, u
     ...settings, targets: targets.map(item => item.id === target?.id ? { ...item, ...patch } : item),
   });
   return <div className="property-content">
-    <label className="rtc-profile-field">Container Settings JSON
+    <label className="rtc-profile-field">{t("Container Settings JSON")}
       <input type="file" accept=".json" onChange={async e => {
         const file = e.currentTarget.files?.[0];
         e.currentTarget.value = '';
@@ -84,11 +86,11 @@ export default function RTCContainerSettingsEditor({ name, overview, settings, u
       }} />
     </label>
     {error && <p role="alert">{error}</p>}
-    <label className="rtc-profile-field">Module Name<input readOnly value={name} /></label>
-    <label className="rtc-profile-field">Overview<input readOnly value={overview} /></label>
-    <h3>Target List</h3>
+    <label className="rtc-profile-field">{t("Module Name")}<input readOnly value={name} /></label>
+    <label className="rtc-profile-field">{t("Overview")}<input readOnly value={overview} /></label>
+    <h3>{t("Target List")}</h3>
     <table className="rtc-settings-table">
-      <thead><tr><th scope="col">Middleware</th><th scope="col">Version</th><th scope="col">OS Version</th></tr></thead>
+      <thead><tr><th scope="col">{t("Middleware")}</th><th scope="col">{t("Version")}</th><th scope="col">{t("OS Version")}</th></tr></thead>
       <tbody>{targets.map(item => <tr key={item.id}>
         <td><button type="button" aria-pressed={item.id === target?.id} onClick={() => select(item.id)}>{item.middleware}</button></td>
         <td>{item.version}</td><td>{item.os}</td>
@@ -99,8 +101,8 @@ export default function RTCContainerSettingsEditor({ name, overview, settings, u
         const id = crypto.randomUUID();
         update({ ...settings, targets: [...targets, { id, workspace: '', ...defaults(middlewares[0]) }] });
         select(id);
-      }}>Add Target</button>
-      <button type="button" disabled={!target} onClick={() => update({ ...settings, targets: targets.filter(item => item.id !== target?.id) })}>Delete Target</button>
+      }}>{t("Add Target")}</button>
+      <button type="button" disabled={!target} onClick={() => update({ ...settings, targets: targets.filter(item => item.id !== target?.id) })}>{t("Delete Target")}</button>
     </div>
     {target && <>
       <Choice label="Middleware" value={target.middleware} options={middlewares.map(item => item.name)} update={name => {
@@ -113,15 +115,15 @@ export default function RTCContainerSettingsEditor({ name, overview, settings, u
       }} />
       {middleware?.type === 'free'
         ? <Choice label="OS Version" value={target.os} options={middleware.supported_os ?? []} update={os => change({ os })} />
-        : <label className="rtc-profile-field">OS Version<input disabled value={target.os} /></label>}
-      <label className="rtc-profile-field">Workspace<input value={target.workspace} onChange={e => change({ workspace: e.target.value })} /></label>
+        : <label className="rtc-profile-field">{t("OS Version")}<input disabled value={target.os} /></label>}
+      <label className="rtc-profile-field">{t("Workspace")}<input value={target.workspace} onChange={e => change({ workspace: e.target.value })} /></label>
       {middleware?.has_language_selection
         ? <Choice label="Language" value={target.language} options={['C++', 'Python']} update={language => change({ language })} />
-        : <label className="rtc-profile-field">Language<input disabled value={target.language} /></label>}
+        : <label className="rtc-profile-field">{t("Language")}<input disabled value={target.language} /></label>}
       {middleware?.type === 'link'
         ? <Choice label="Configuration" value={target.configuration} options={['Min', 'Full']} update={configuration => change({ configuration })} />
-        : <label className="rtc-profile-field">Configuration<input disabled value={target.configuration} /></label>}
-      <h3>Functional Modules</h3>
+        : <label className="rtc-profile-field">{t("Configuration")}<input disabled value={target.configuration} /></label>}
+      <h3>{t("Functional Modules")}</h3>
       {Object.entries(middleware?.functional_presets ?? {}).map(([name, libraries]) =>
         <Toggle key={name} label={name} checked={target.presets.includes(name)} update={enabled => {
           const presets = enabled ? [...target.presets, name] : target.presets.filter(item => item !== name);
@@ -130,24 +132,24 @@ export default function RTCContainerSettingsEditor({ name, overview, settings, u
             ? [...new Set([...target.libraries, ...libraries])]
             : target.libraries.filter(item => !libraries.includes(item) || retained.has(item)) });
         }} />)}
-      <h3>Libraries</h3>
+      <h3>{t("Libraries")}</h3>
       <table className="rtc-settings-table"><tbody>{target.libraries.map((name, index) => <tr key={index}>
         <td><input aria-label={`Library ${index + 1}`} value={name} onChange={e => change({ libraries: target.libraries.map((item, i) => i === index ? e.target.value : item) })} /></td>
-        <td><button type="button" onClick={() => change({ libraries: target.libraries.filter((_, i) => i !== index) })}>Delete</button></td>
+        <td><button type="button" onClick={() => change({ libraries: target.libraries.filter((_, i) => i !== index) })}>{t("Delete")}</button></td>
       </tr>)}</tbody></table>
-      <button type="button" onClick={() => change({ libraries: [...target.libraries, ''] })}>Add Library</button>
-      <h3>Repositories</h3>
+      <button type="button" onClick={() => change({ libraries: [...target.libraries, ''] })}>{t("Add Library")}</button>
+      <h3>{t("Repositories")}</h3>
       <label className="rtc-profile-field">URL<input value={repository.url} onChange={e => setRepository({ ...repository, url: e.target.value })} /></label>
-      <label className="rtc-profile-field">Branch<input value={repository.branch} onChange={e => setRepository({ ...repository, branch: e.target.value })} /></label>
+      <label className="rtc-profile-field">{t("Branch")}<input value={repository.branch} onChange={e => setRepository({ ...repository, branch: e.target.value })} /></label>
       <button type="button" disabled={!repository.url.trim() || !repository.branch.trim()} onClick={() => {
         change({ repositories: [...target.repositories, { url: repository.url.trim(), branch: repository.branch.trim() }] });
         setRepository({ url: '', branch: '' });
-      }}>Add Repository</button>
+      }}>{t("Add Repository")}</button>
       <table className="rtc-settings-table">
-        <thead><tr><th scope="col">URL</th><th scope="col">Branch</th><th scope="col">Actions</th></tr></thead>
+        <thead><tr><th scope="col">URL</th><th scope="col">{t("Branch")}</th><th scope="col">{t("Actions")}</th></tr></thead>
         <tbody>{target.repositories.map((item, index) => <tr key={index}>
           <td>{item.url}</td><td>{item.branch}</td>
-          <td><button type="button" onClick={() => change({ repositories: target.repositories.filter((_, i) => i !== index) })}>Delete</button></td>
+          <td><button type="button" onClick={() => change({ repositories: target.repositories.filter((_, i) => i !== index) })}>{t("Delete")}</button></td>
         </tr>)}</tbody>
       </table>
     </>}

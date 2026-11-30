@@ -1,6 +1,6 @@
-import type { RTCInstalledLaunch, RTCNodeData, RTCPort } from './rtcTypes';
+import type { CatalogSourceLink, RTCInstalledLaunch, RTCNodeData, RTCPort } from './rtcTypes';
 
-type CatalogModule = Pick<RTCNodeData, 'moduleKind' | 'name' | 'ports' | 'catalogId' | 'ros2' | 'rtcBuilder' | 'launch'> & {
+type CatalogModule = Pick<RTCNodeData, 'moduleKind' | 'name' | 'ports' | 'catalogId' | 'ros2' | 'rtcBuilder' | 'launch' | 'sourceLinks'> & {
   description: string;
   notes?: string;
   repositoryUrl?: string;
@@ -34,9 +34,43 @@ type AssetEntry = {
   moduleId: string;
   ports: RTCPort[];
   source: unknown;
+  catalogReferences?: { path?: string }[];
+  evidence?: { sources?: { description?: string }[] };
 };
 
 export const catalogRoot = 'https://raw.githubusercontent.com/Nobu19800/RTC-Agent-Tools/main/catalog';
+
+export function catalogSourceLinks(value: unknown): CatalogSourceLink[] {
+  if (!Array.isArray(value)) return [];
+  const links = new Map<string, CatalogSourceLink>();
+  for (const item of value) {
+    if (typeof item?.label !== 'string' || typeof item.url !== 'string') continue;
+    try {
+      const url = new URL(item.url);
+      if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) continue;
+      if (!links.has(url.href)) links.set(url.href, { label: item.label, url: url.href });
+    } catch {
+      continue;
+    }
+  }
+  return [...links.values()];
+}
+
+export function rtcSourceLinks(entry: { repositoryUrl?: string; directoryUrl?: string; rtcXmlUrl?: string; rawRtcXmlUrl?: string }) {
+  return catalogSourceLinks([
+    { label: 'Repository', url: entry.repositoryUrl },
+    { label: 'Source Directory', url: entry.directoryUrl },
+    { label: 'RTC.xml', url: entry.rtcXmlUrl || entry.rawRtcXmlUrl },
+  ]);
+}
+
+export function ros2SourceLinks(source?: { urls?: string[]; implementationUrl?: string; upstreamSource?: { url?: string } }) {
+  return catalogSourceLinks([
+    ...(Array.isArray(source?.urls) ? source.urls : []).map(url => ({ label: 'Package Source', url })),
+    { label: 'Implementation Source', url: source?.implementationUrl },
+    { label: 'Upstream Registration', url: source?.upstreamSource?.url },
+  ]);
+}
 
 export function readRtcCatalog(value: unknown): CatalogModule[] {
   const entries = (value as { rtcs?: RtcEntry[] } | null)?.rtcs;
@@ -56,6 +90,7 @@ export function readRtcCatalog(value: unknown): CatalogModule[] {
             polarity: item.direction.toLowerCase() === 'provider' ? 'provider' : 'consumer' })) });
     }
     return { moduleKind: 'rtc', name: entry.componentName, ports,
+      sourceLinks: rtcSourceLinks(entry),
       launch: entry.launch?.kind === 'installed' ? entry.launch : undefined, source: entry.source,
       rtcBuilder: { basic: {
         'Module Overview': entry.description ?? '', Category: entry.category ?? '',
@@ -85,8 +120,17 @@ export function readHakoniwaCatalog(value: unknown): CatalogModule[] {
   return catalog.assets.map(asset => {
     if (typeof asset?.componentName !== 'string' || typeof asset.catalogId !== 'string'
       || !Array.isArray(asset.ports)) throw new Error('箱庭アセットの形式が不正です。');
+    const references = Array.isArray(asset.catalogReferences) ? asset.catalogReferences : [];
+    const evidence = Array.isArray(asset.evidence?.sources) ? asset.evidence.sources : [];
+    const links = [...evidence.map(item => item?.description), ...references.map(item => item?.path)]
+      .filter((path): path is string => typeof path === 'string'
+        && /^(catalog\/components|tools\/recipe)\/[\w./-]+$/.test(path)
+        && path.split('/').every(segment => segment !== '.' && segment !== '..'));
     return { moduleKind: 'hakoniwa', name: asset.componentName, ports: asset.ports,
       description: asset.description, catalogId: asset.catalogId, moduleId: asset.moduleId,
-      source: asset.source };
+      source: asset.source, sourceLinks: catalogSourceLinks(links.map(path => ({
+        label: path.startsWith('tools/') ? 'Implementation Source' : 'Asset Catalog Entry',
+        url: `https://github.com/hakoniwalab/hakoniwa-business-pack/blob/main/${path}`,
+      }))) };
   });
 }

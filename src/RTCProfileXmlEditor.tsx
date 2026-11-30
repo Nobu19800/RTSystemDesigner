@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n';
 import { useState } from 'react';
 import { parseRtcProfile, serializeRtcProfile } from './rtcProfileXml';
 import type { RTCNodeData } from './rtcTypes';
@@ -7,6 +8,7 @@ export default function RTCProfileXmlEditor({ data, idlFile, update }: {
   idlFile: (type: string) => string;
   update: (data: RTCNodeData) => void;
 }) {
+  const { t } = useLanguage();
   const [draft, setDraft] = useState<string>();
   const [status, setStatus] = useState('');
   const source = draft ?? serializeRtcProfile(data, idlFile);
@@ -21,10 +23,10 @@ export default function RTCProfileXmlEditor({ data, idlFile, update }: {
           setDraft(undefined);
           setStatus('RTC profile updated.');
         } catch (error) {
-          setStatus(String(error));
+          setStatus(error instanceof Error ? error.message : String(error));
         }
-      }}>Update</button>
-      <label>Open XML
+      }}>{t("Update")}</button>
+      <label>{t("Open XML")}
         <input type="file" accept=".xml" onChange={async e => {
           const file = e.currentTarget.files?.[0];
           e.currentTarget.value = '';
@@ -33,7 +35,7 @@ export default function RTCProfileXmlEditor({ data, idlFile, update }: {
             setDraft(await file.text());
             setStatus('');
           } catch (error) {
-            setStatus(String(error));
+            setStatus(error instanceof Error ? error.message : String(error));
           }
         }} />
       </label>
@@ -44,8 +46,8 @@ export default function RTCProfileXmlEditor({ data, idlFile, update }: {
         link.download = 'RTC.xml';
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-      }}>Download RTC.xml</button>
+      }}>{t("Download RTC.xml")}</button>
     </div>
-    {status && <p role="status">{status}</p>}
+    {status && <p role="status">{t(status)}</p>}
   </div>;
 }

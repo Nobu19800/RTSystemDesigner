@@ -159,6 +159,7 @@ export type Ros2CatalogParameter = {
 };
 
 export type RTCNodeData = {
+  sourceLinks?: CatalogSourceLink[];
   launch?: RTCInstalledLaunch;
   moduleKind?: ModuleKind;
   rtcBuilder?: RTCBuilderProfile;
@@ -189,4 +190,9 @@ export type RTCNodeData = {
    * 生成AI向け実装情報
    */
   implementation: RTCImplementationSpec;
+};
+
+export type CatalogSourceLink = {
+  label: string;
+  url: string;
 };

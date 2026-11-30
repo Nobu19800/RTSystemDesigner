@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n';
 import {
   useCallback,
   useEffect,
@@ -32,7 +33,7 @@ import rtcIdlFiles from './rtcIdlFiles.json';
 import { Choice, DataTypePicker, Fields, ProfileSettings } from './RTCProfileSettings';
 import { positions } from './rtcProfileOptions';
 import type { RTCBuilderProfile } from './RTCProfileSettings';
-import { catalogRoot, readHakoniwaCatalog, readRtcCatalog, rtcCatalogProfileUrl } from './moduleCatalog';
+import { catalogRoot, catalogSourceLinks, readHakoniwaCatalog, readRtcCatalog, ros2SourceLinks, rtcCatalogProfileUrl, rtcSourceLinks } from './moduleCatalog';
 import { parseRtcProfile } from './rtcProfileXml';
 import { dataTypeOptions, rtcServiceInterfaceTypes } from './dataTypes';
 import { readRos2Catalog, ros2Ports, validRos2Connection, validRos2Transport } from './ros2Catalog';
@@ -73,7 +74,7 @@ type RTCTemplate =
   Omit<
     RTCNodeData,
     'instanceName' | 'state'
-  > & { rtcXmlUrl?: string; rawRtcXmlUrl?: string };
+  > & { repositoryUrl?: string; directoryUrl?: string; rtcXmlUrl?: string; rawRtcXmlUrl?: string };
 
 
 /* =========================================================
@@ -331,6 +332,7 @@ function findPort(
  * ========================================================= */
 
 function RTCEditor() {
+  const { t, language, setLanguage } = useLanguage();
 
   /* -------------------------------------------------------
    * React Flow State
@@ -506,6 +508,15 @@ function RTCEditor() {
       ? selectedNode.data as RTCNodeData
       : null;
 
+  const savedSourceLinks = catalogSourceLinks(selectedRTC?.sourceLinks);
+  const sourceLinks = savedSourceLinks.length ? savedSourceLinks
+    : (selectedRTC?.moduleKind ?? 'rtc') === 'rtc' && selectedRTC
+      ? rtcSourceLinks(selectedRTC as RTCTemplate)
+      : catalogSourceLinks(selectedRTC?.catalogId
+        ? catalogTemplates.find(template => template.moduleKind === selectedRTC.moduleKind
+          && template.catalogId === selectedRTC.catalogId)?.sourceLinks
+        : undefined);
+
 
   /* =======================================================
    * Session Load
@@ -590,7 +601,7 @@ function RTCEditor() {
           if (!response.ok) {
 
             throw new Error(
-              `Sessionの取得に失敗しました (${response.status})`
+              `${t("Sessionの取得に失敗しました")} (${response.status})`
             );
 
           }
@@ -602,7 +613,7 @@ function RTCEditor() {
 
 
           if (!Array.isArray(session.components) || !Array.isArray(session.edges)) {
-            throw new Error('Sessionにcomponentsまたはedgesがありません');
+            throw new Error(t("Sessionにcomponentsまたはedgesがありません"));
           }
 
           // componentsを唯一の保存データとし、追加ダイアログの候補もそこから生成する。
@@ -725,7 +736,7 @@ function RTCEditor() {
           else {
 
             setSessionError(
-              'Sessionの取得に失敗しました'
+              t("Sessionの取得に失敗しました")
             );
 
           }
@@ -1568,7 +1579,7 @@ const updateRTCType =
 
   const normalizeNode = (node: Node): Node => {
     const data = node.data as RTCNodeData;
-    if (!data || !Array.isArray(data.ports)) throw new Error('Invalid node data');
+    if (!data || !Array.isArray(data.ports)) throw new Error(t("Invalid node data"));
     return {
       ...node,
       type: 'rtc',
@@ -1583,7 +1594,7 @@ const updateRTCType =
             return rest;
           }
           if (!Number.isSafeInteger(Number(id)) || Number(id) < 0) {
-            throw new Error('Invalid channelId');
+            throw new Error(t("Invalid channelId"));
           }
           return { ...port, channelId: Number(id) };
         }),
@@ -1621,11 +1632,12 @@ const updateRTCType =
     setCatalogProfileFallback(undefined);
     const catalogs = [
       { kind: 'rtc', label: 'RTC', read: readRtcCatalog },
-      { kind: 'openrtm_samples', label: 'OpenRTM サンプル', read: readRtcCatalog },
-      { kind: 'hakoniwa', label: 'Hakoniwa', read: readHakoniwaCatalog },
+      { kind: 'openrtm_samples', label: t("OpenRTM サンプル"), read: readRtcCatalog },
+      { kind: 'hakoniwa', label: t("Hakoniwa Asset"), read: readHakoniwaCatalog },
       { kind: 'ros2', label: 'ROS 2', read: (value: unknown) => readRos2Catalog(value).map(node => ({
         moduleKind: 'ros2' as const, catalogId: node.catalogId, name: node.executable, ports: ros2Ports(node),
         description: node.description,
+        sourceLinks: ros2SourceLinks(node.source),
         notes: [node.interfaceSummary, node.source?.reviewNote].filter(Boolean).join('\n\n'),
         ros2: { package: node.package, executable: node.executable, namespace: '/',
           catalogLaunchAvailable: node.launch != null, catalogParameters: node.parameters },
@@ -1657,8 +1669,8 @@ const updateRTCType =
     });
     setCatalogsByKind(previous => ({ ...previous, ...loaded }));
     setCatalogMessage(failed.length
-      ? `${loadedCount} 件読み込み。取得失敗: ${failed.join('、')}`
-      : `RTC・OpenRTM サンプル・箱庭・ROS 2 のカタログから ${loadedCount} 件を読み込みました。`);
+      ? `${loadedCount} ${t("catalog entries loaded")}. ${t("Failed to load")}: ${failed.join(", ")}`
+      : `${loadedCount} ${t("catalog entries loaded")}.`);
     setCatalogLoading(false);
   };
 
@@ -1669,19 +1681,19 @@ const updateRTCType =
     }
     setCatalogLoading(true);
     setCatalogProfileFallback(undefined);
-    setCatalogMessage(`${template.name} の RTC.xml を読み込み中…`);
+    setCatalogMessage(`${t("Loading RTC.xml")}: ${template.name}`);
     try {
       const url = rtcCatalogProfileUrl(template);
-      if (!url) throw new Error('RTC.xml URL がありません。');
+      if (!url) throw new Error(t("RTC.xml URL がありません。"));
       const response = await fetch(url, { signal: AbortSignal.timeout(10000) });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const profile = parseRtcProfile(await response.text(), template);
-      if (profile.name !== template.name) throw new Error(`RTC.xml のモジュール名が一致しません (${profile.name})。`);
+      if (profile.name !== template.name) throw new Error(`${t("RTC.xml module name mismatch")} (${profile.name})`);
       setCatalogMessage('');
       addRTC(profile);
     } catch (error) {
       const reason = error instanceof Error ? error.message : String(error);
-      setCatalogMessage(`${template.name} の RTC.xml を読み込めませんでした (${reason})。`);
+      setCatalogMessage(`${t("Failed to load RTC.xml")}: ${template.name} (${t(reason)})`);
       setCatalogProfileFallback(template);
     } finally {
       setCatalogLoading(false);
@@ -1691,10 +1703,10 @@ const updateRTCType =
   const importJson = async (file: File) => {
     try {
       const parsed: unknown = JSON.parse(await file.text());
-      if (!parsed || typeof parsed !== 'object') throw new Error('Invalid JSON');
+      if (!parsed || typeof parsed !== 'object') throw new Error(t("Invalid JSON"));
       const obj = parsed as RTCSession;
       if (!Array.isArray(obj.components) || !Array.isArray(obj.edges)) {
-        throw new Error('JSON must contain components and edges arrays');
+        throw new Error(t("JSON must contain components and edges arrays"));
       }
       const loadedNodes = obj.components.map(normalizeNode);
       setDesignIdentity({ id: obj.id ?? 'rtsystem', name: obj.name ?? 'RTSystemDesigner',
@@ -1706,9 +1718,9 @@ const updateRTCType =
       }));
       setEdges(obj.edges);
       setSelectedNodeId(null);
-      window.alert('JSONを読み込みました。');
+      window.alert(t("JSONを読み込みました。"));
     } catch (error) {
-      window.alert(`JSON読み込みエラー: ${error instanceof Error ? error.message : String(error)}`);
+      window.alert(`${t("JSON import error")}: ${error instanceof Error ? t(error.message) : String(error)}`);
     }
   };
 
@@ -2809,13 +2821,13 @@ const deleteServiceInterface =
           if (!response.ok) {
 
             throw new Error(
-              `保存失敗 (${response.status})`
+              `${t("保存に失敗しました。")} (${response.status})`
             );
 
           }
 
           window.alert(
-            'システム構成を保存しました。'
+            t("システム構成を保存しました。")
           );
 
         }
@@ -2826,7 +2838,7 @@ const deleteServiceInterface =
           );
 
           window.alert(
-            '保存に失敗しました。'
+            t("保存に失敗しました。")
           );
 
         }
@@ -2883,6 +2895,12 @@ const deleteServiceInterface =
 
 
         <div className="header-buttons">
+           <select className="language-select"
+             aria-label={t("Language / 言語")} value={language}
+             onChange={event => setLanguage(event.target.value === 'ja' ? 'ja' : 'en')}>
+             <option value="en" lang="en">English</option>
+             <option value="ja" lang="ja">日本語</option>
+           </select>
            <input
              ref={jsonFileInputRef}
              type="file"
@@ -2895,10 +2913,10 @@ const deleteServiceInterface =
              }}
            />
            <button className="add-rtc-button" onClick={() => jsonFileInputRef.current?.click()}>
-             JSON読込
+             {t("JSON読込")}
            </button>
            <button className="add-rtc-button" onClick={exportJson}>
-             JSON出力
+             {t("JSON出力")}
            </button>
 
 
@@ -2914,7 +2932,7 @@ const deleteServiceInterface =
 
             
           >
-            + モジュール追加
+            {t("+ モジュール追加")}
           </button>
 
 
@@ -2929,7 +2947,7 @@ const deleteServiceInterface =
               !sessionId
             }
           >
-            保存
+            {t("保存")}
           </button>
 
         </div>
@@ -2947,7 +2965,7 @@ const deleteServiceInterface =
         (
           <div className="catalog-status">
 
-            Sessionを読み込んでいます...
+            {t("Sessionを読み込んでいます...")}
 
           </div>
         )
@@ -2960,7 +2978,7 @@ const deleteServiceInterface =
         (
           <div className="catalog-error">
 
-            {sessionError}
+            {t(sessionError)}
 
           </div>
         )
@@ -2977,7 +2995,7 @@ const deleteServiceInterface =
         (
           <div className="catalog-status">
 
-            Sessionが指定されていません。
+            {t("Sessionが指定されていません。")}
 
           </div>
         )
@@ -3133,7 +3151,7 @@ const deleteServiceInterface =
                       )
                   }
                 >
-                  General
+                  {t("General")}
                 </button>
 
 
@@ -3152,7 +3170,7 @@ const deleteServiceInterface =
                       )
                   }
                 >
-                  Deployment
+                  {t("Deployment")}
                 </button>
 
 
@@ -3171,7 +3189,7 @@ const deleteServiceInterface =
                       )
                   }
                 >
-                  Configuration
+                  {t("Configuration")}
                 </button>
 
 
@@ -3190,7 +3208,7 @@ const deleteServiceInterface =
                       )
                   }
                 >
-                  Ports
+                  {t("Ports")}
                 </button>
 
 
@@ -3209,15 +3227,15 @@ const deleteServiceInterface =
                       )
                   }
                 >
-                  Implementation
+                  {t("Implementation")}
                 </button>
 
                 {(selectedRTC.moduleKind ?? 'rtc') === 'rtc' && <>
                   {([['activity', 'Activity'], ['fsm', 'FSM'], ['documentation', 'Documentation']] as const).map(([tab, label]) =>
                     <button type="button" key={tab} className={propertyTab === tab ? 'property-tab active' : 'property-tab'}
-                      onClick={() => setPropertyTab(tab)}>{label}</button>)}
+                      onClick={() => setPropertyTab(tab)}>{t(label)}</button>)}
                   <button type="button" className={propertyTab === 'container' ? 'property-tab active' : 'property-tab'}
-                    onClick={() => setPropertyTab('container')}>Container</button>
+                    onClick={() => setPropertyTab('container')}>{t("Container")}</button>
                   <button type="button" className={propertyTab === 'rtc-xml' ? 'property-tab active' : 'property-tab'}
                     onClick={() => setPropertyTab('rtc-xml')}>RTC.xml</button>
                 </>}
@@ -3241,7 +3259,7 @@ const deleteServiceInterface =
                   const connectedPortRemoved = edges.some(edge =>
                     (edge.source === selectedNodeId && edge.sourceHandle && !validPorts.has(edge.sourceHandle)) ||
                     (edge.target === selectedNodeId && edge.targetHandle && !validPorts.has(edge.targetHandle)));
-                  if (connectedPortRemoved) throw new Error('Disconnect ports before removing or renaming them in RTC.xml.');
+                  if (connectedPortRemoved) throw new Error(t("Disconnect ports before removing or renaming them in RTC.xml."));
                   updateRTCData(selectedNodeId, () => next);
                 }} />}
 
@@ -3258,7 +3276,7 @@ const deleteServiceInterface =
                   <div className="property-content">
 
                     <label>
-                      Module Name {(selectedRTC.moduleKind ?? 'rtc') === 'rtc' && '*'}
+                      {t("Module Name")} {(selectedRTC.moduleKind ?? 'rtc') === 'rtc' && '*'}
                     </label>
 
                     <input
@@ -3276,17 +3294,32 @@ const deleteServiceInterface =
                     />
 
 
-                     <label>Module Kind</label>
+                     <label>{t("Module Kind")}</label>
                      <select
                        value={selectedRTC.moduleKind ?? 'rtc'}
                        onChange={event => updateModuleKind(event.target.value as ModuleKind)}
                      >
                        <option value="rtc">RTC</option>
-                       <option value="hakoniwa">Hakoniwa Asset</option>
-                       <option value="ros2">ROS 2 Node</option>
+                       <option value="hakoniwa">{t("Hakoniwa Asset")}</option>
+                       <option value="ros2">{t("ROS 2 Node")}</option>
                      </select>
 
-                    <label>Instance Name</label>
+                    {sourceLinks.length > 0 && (
+                      <section aria-label={t("Source Links")}>
+                        <div className="property-section">{t("Source Links")}</div>
+                        <ul className="module-source-links">
+                          {sourceLinks.map(link => (
+                            <li key={link.url}>
+                              <a href={link.url} target="_blank" rel="noopener noreferrer" title={link.url}>
+                                {t(link.label)} ({new URL(link.url).hostname})
+                              </a>
+                            </li>
+                          ))}
+                        </ul>
+                      </section>
+                    )}
+
+                    <label>{t("Instance Name")}</label>
 
                     <input
                       value={
@@ -3303,7 +3336,7 @@ const deleteServiceInterface =
 
 
                     <label>
-                      State
+                      {t("State")}
                     </label>
 
                     <input
@@ -3320,7 +3353,7 @@ const deleteServiceInterface =
                         <div className="property-section">ROS 2</div>
                         {selectedRTC.ros2?.catalogLaunchAvailable === false
                           && selectedRTC.catalogId === `ros2:${selectedRTC.ros2.package}/${selectedRTC.ros2.executable}`
-                          && <p>カタログに起動可能な実行ファイルの登録がありません。</p>}
+                          && <p>{t("カタログに起動可能な実行ファイルの登録がありません。")}</p>}
                         {(['package', 'executable', 'namespace', 'parametersFile'] as const).map(field => (
                           <label key={field}>
                             {field}
@@ -3337,7 +3370,7 @@ const deleteServiceInterface =
 
 
                     <label>
-                      CORBA Name Servers
+                      {t("CORBA Name Servers")}
                     </label>
 
                     <input
@@ -3402,7 +3435,7 @@ const deleteServiceInterface =
                   <div className="property-content">
 
                     <label>
-                      Host
+                      {t("Host")}
                     </label>
 
                     <input
@@ -3424,7 +3457,7 @@ const deleteServiceInterface =
 
                     {selectedRTC.moduleKind !== 'ros2' && <>
                     <label>
-                      Executable
+                      {t("Executable")}
                     </label>
 
                     <input
@@ -3447,7 +3480,7 @@ const deleteServiceInterface =
                     </>}
 
                     <label>
-                      Working Directory
+                      {t("Working Directory")}
                     </label>
 
                     <input
@@ -3468,7 +3501,7 @@ const deleteServiceInterface =
 
 
                     <label>
-                      {selectedRTC.moduleKind === 'ros2' ? 'Arguments (shell-style quoting)' : 'Arguments'}
+                      {t(selectedRTC.moduleKind === "ros2" ? "Arguments (shell-style quoting)" : "Arguments")}
                     </label>
 
                     <textarea
@@ -3491,7 +3524,7 @@ const deleteServiceInterface =
 
 
                     <label>
-                      Environment
+                      {t("Environment")}
                     </label>
 
                     <textarea
@@ -3530,10 +3563,10 @@ const deleteServiceInterface =
               <div className="property-content">
                 {selectedRTC.moduleKind === 'ros2' && !!selectedRTC.ros2?.catalogParameters?.length && (
                   <section>
-                    <div className="property-section">カタログの ROS 2 パラメーター</div>
-                    <p>型と既定値の参照欄です。上書きする値は下の Configuration に追加します。</p>
+                    <div className="property-section">{t("カタログの ROS 2 パラメーター")}</div>
+                    <p>{t("型と既定値の参照欄です。上書きする値は下の Configuration に追加します。")}</p>
                     <table className="rtc-settings-table">
-                      <thead><tr><th scope="col">名前</th><th scope="col">型</th><th scope="col">既定値</th></tr></thead>
+                      <thead><tr><th scope="col">{t("名前")}</th><th scope="col">{t("型")}</th><th scope="col">{t("既定値")}</th></tr></thead>
                       <tbody>{selectedRTC.ros2.catalogParameters.map(parameter => (
                         <tr key={parameter.name}>
                           <td>{parameter.name}</td><td>{parameter.type}</td>
@@ -3548,7 +3581,7 @@ const deleteServiceInterface =
 
                 <div className="port-add-section">
                   <div className="property-section">
-                    Add Configuration Parameter
+                    {t("Add Configuration Parameter")}
                   </div>
 
                   <div className="port-add-buttons">
@@ -3560,7 +3593,7 @@ const deleteServiceInterface =
                         addConfiguration();
                       }}
                     >
-                      + Configuration
+                      {t("+ Configuration")}
                     </button>
                   </div>
                 </div>
@@ -3569,18 +3602,18 @@ const deleteServiceInterface =
 
                 {selectedRTC.configuration.length === 0 && (
                   <div className="empty-message">
-                    Configuration parameterはありません。
+                    {t("Configuration parameterはありません。")}
                   </div>
                 )}
 
                 {rtcKind && selectedRTC.configuration.length > 0 && (
                   <table className="rtc-settings-table">
-                    <thead><tr><th scope="col">Parameter Name</th><th scope="col">Details</th></tr></thead>
+                    <thead><tr><th scope="col">{t("Parameter Name")}</th><th scope="col">{t("Details")}</th></tr></thead>
                     <tbody>{selectedRTC.configuration.map((config, index) => <tr key={index}>
                       <td><input aria-label={`Parameter ${index + 1} Name`} value={config.name}
                         onChange={event => updateConfiguration(index, 'name', event.target.value)} /></td>
                       <td><button type="button" aria-pressed={index === selectedParameterIndex}
-                        onClick={() => setParameterSelection({ nodeId: selectedNodeId, index })}>Edit</button></td>
+                        onClick={() => setParameterSelection({ nodeId: selectedNodeId, index })}>{t("Edit")}</button></td>
                     </tr>)}</tbody>
                   </table>
                 )}
@@ -3593,13 +3626,13 @@ const deleteServiceInterface =
                     key={index}
                   >
                     <div className="property-section">
-                      Configuration Parameter
+                      {t("Configuration Parameter")}
                     </div>
 
                     {/* Parameter Name */}
 
                     <label>
-                      Parameter Name
+                      {t("Parameter Name")}
                     </label>
 
                     <input
@@ -3617,7 +3650,7 @@ const deleteServiceInterface =
                     {/* Parameter Value */}
 
                     <label>
-                      {(selectedRTC.moduleKind ?? 'rtc') === 'rtc' ? 'Default Value' : 'Parameter Value'}
+                      {t((selectedRTC.moduleKind ?? "rtc") === "rtc" ? "Default Value" : "Parameter Value")}
                     </label>
 
                     <input
@@ -3640,13 +3673,13 @@ const deleteServiceInterface =
                       <Choice label="Widget" value={config.profile?.Widget}
                         options={['text', 'slider', 'spin', 'radio', 'checkbox', 'ordered_list']}
                         update={value => updateConfigurationProfile(index, 'Widget', value)} />
-                      <label className="rtc-profile-field">Step
+                      <label className="rtc-profile-field">{t("Step")}
                         <input value={config.profile?.Step ?? ''}
                           disabled={config.profile?.Widget !== 'slider' && config.profile?.Widget !== 'spin'}
                           onChange={e => updateConfigurationProfile(index, 'Step', e.target.value)} />
                       </label>
                       <details>
-                        <summary>Parameter Documentation</summary>
+                        <summary>{t("Parameter Documentation")}</summary>
                         <Fields values={config.profile} fields={['Data Name', 'Documented Default', 'Documented Unit', 'Data Range', 'Overview', 'Constraint Description']}
                           multiline={['Overview', 'Constraint Description']}
                           update={(field, value) => updateConfigurationProfile(index, field, value)} />
@@ -3660,7 +3693,7 @@ const deleteServiceInterface =
                       className="delete-port-button"
                       onClick={() => deleteConfiguration(index)}
                     >
-                      Configuration削除
+                      {t("Configuration削除")}
                     </button>
 
                   </div>
@@ -3694,7 +3727,7 @@ const deleteServiceInterface =
                         ))}
                       </datalist>
                       {(selectedRTC.moduleKind ?? 'rtc') === 'rtc' && (
-                        <label className="rtc-profile-field">IDL files (Reload)
+                        <label className="rtc-profile-field">{t("IDL files (Reload)")}
                           <input type="file" accept=".idl" multiple onChange={async event => {
                             const files = Array.from(event.currentTarget.files ?? []);
                             event.currentTarget.value = '';
@@ -3713,7 +3746,7 @@ const deleteServiceInterface =
                       )}
 
                       <div className="property-section">
-                        Add Port
+                        {t("Add Port")}
                       </div>
 
 
@@ -3724,7 +3757,7 @@ const deleteServiceInterface =
                           className="small-action-button"
                           onClick={addDataInPort}
                         >
-                          + InPort
+                          {t("+ InPort")}
                         </button>
 
 
@@ -3733,7 +3766,7 @@ const deleteServiceInterface =
                           className="small-action-button"
                           onClick={addDataOutPort}
                         >
-                          + OutPort
+                          {t("+ OutPort")}
                         </button>
 
 
@@ -3742,7 +3775,7 @@ const deleteServiceInterface =
                           className="small-action-button"
                           onClick={addServicePort}
                         >
-                          + ServicePort
+                          {t("+ ServicePort")}
                         </button>
 
                       </div>
@@ -3754,7 +3787,7 @@ const deleteServiceInterface =
                         (port.portType === 'data' ? port.direction : port.portType) === group);
                       if (!ports.length) return null;
                       return <section key={group}>
-                        <div className="property-section">{group === 'service' ? 'Service Ports' : group === 'in' ? 'InPorts' : 'OutPorts'}</div>
+                        <div className="property-section">{t(group === "service" ? "Service Ports" : group === "in" ? "InPorts" : "OutPorts")}</div>
                         <table className="rtc-settings-table"><tbody>
                           {ports.map(({ port, index }) => <tr key={port.id}>
                             <td>{port.portType === 'data' ? <input aria-label={`${group} port ${index + 1} name`} value={port.name}
@@ -3763,7 +3796,7 @@ const deleteServiceInterface =
                                 {port.interfaces.length > 0 && <ul>{port.interfaces.map((item, i) => <li key={i}>{item.name}</li>)}</ul>}
                               </>}</td>
                             <td><button type="button" aria-pressed={port.id === selectedPortId}
-                              onClick={() => setPortSelection({ nodeId: selectedNodeId, portId: port.id })}>Edit</button></td>
+                              onClick={() => setPortSelection({ nodeId: selectedNodeId, portId: port.id })}>{t("Edit")}</button></td>
                           </tr>)}
                         </tbody></table>
                       </section>;
@@ -3796,8 +3829,8 @@ const deleteServiceInterface =
 
                                     {
                                       port.direction === 'in'
-                                        ? 'Data InPort'
-                                        : 'Data OutPort'
+                                        ? t("Data InPort")
+                                        : t("Data OutPort")
                                     }
 
                                   </div>
@@ -3806,7 +3839,7 @@ const deleteServiceInterface =
                                   {/* Port Name */}
 
                                   <label>
-                                    Port Name
+                                    {t("Port Name")}
                                   </label>
 
                                   <input
@@ -3829,7 +3862,7 @@ const deleteServiceInterface =
                                   {/* Data Type */}
 
                                   <label>
-                                    Data Type
+                                    {t("Data Type")}
                                   </label>
 
                                   {(selectedRTC.moduleKind ?? 'rtc') === 'rtc' ? (
@@ -3838,7 +3871,7 @@ const deleteServiceInterface =
                                   ) : <input
                                     aria-label={`${port.name} Data Type`}
                                     list="data-port-type-options"
-                                    placeholder="型を選択または入力"
+                                    placeholder={t("型を選択または入力")}
                                     value={
                                       port.dataType ?? ''
                                     }
@@ -3854,13 +3887,13 @@ const deleteServiceInterface =
                                   />}
 
                                   {(selectedRTC.moduleKind ?? 'rtc') === 'rtc' && <>
-                                    <label className="rtc-profile-field">IDL File<input readOnly value={port.profile?.['IDL File'] || idlFile(port.dataType)} /></label>
+                                    <label className="rtc-profile-field">{t("IDL File")}<input readOnly value={port.profile?.['IDL File'] || idlFile(port.dataType)} /></label>
                                     <Fields values={port.profile} fields={['Variable Name']}
                                       update={(field, value) => updatePortProfile(port.id, field, value)} />
                                     <Choice label="Position" value={port.profile?.Position ?? (port.direction === 'in' ? 'LEFT' : 'RIGHT')}
                                       options={positions} update={value => updatePortProfile(port.id, 'Position', value)} />
                                     <details>
-                                      <summary>Port Documentation</summary>
+                                      <summary>{t("Port Documentation")}</summary>
                                       <Fields values={port.profile} fields={['Type Description', 'Element Count', 'Unit', 'Overview', 'Meaning', 'Production Frequency', 'Processing Rate']}
                                         multiline={['Overview', 'Meaning', 'Production Frequency', 'Processing Rate']}
                                         update={(field, value) => updatePortProfile(port.id, field, value)} />
@@ -3868,12 +3901,12 @@ const deleteServiceInterface =
                                   </>}
                                    {selectedRTC.moduleKind === 'hakoniwa' && (
                                      <>
-                                       <label>Channel ID</label>
+                                       <label>{t("Channel ID")}</label>
                                        <input
                                          type="number"
                                          min="0"
                                          step="1"
-                                         placeholder="未指定"
+                                         placeholder={t("未指定")}
                                          value={port.channelId ?? ''}
                                          onChange={event => updateChannelId(portIndex, event.target.value)}
                                        />
@@ -3884,13 +3917,13 @@ const deleteServiceInterface =
 
                                   <div className="port-readonly-info">
 
-                                    Direction:
+                                    {t("Direction:")}
                                     {' '}
 
                                     {
                                       port.direction === 'in'
-                                        ? 'InPort'
-                                        : 'OutPort'
+                                        ? t("InPort")
+                                        : t("OutPort")
                                     }
 
                                   </div>
@@ -3911,16 +3944,16 @@ const deleteServiceInterface =
                                 <>
 
                                   <div className="property-section">
-                                    {selectedRTC.moduleKind === 'ros2' ? 'ROS 2 Service / Action' : 'ServicePort'}
+                                    {t(selectedRTC.moduleKind === "ros2" ? "ROS 2 Service / Action" : "ServicePort")}
                                   </div>
                                   {selectedRTC.moduleKind === 'ros2' && (
                                     <label>
-                                      Interface Kind
+                                      {t("Interface Kind")}
                                       <select value={port.rosInterfaceKind ?? ''} onChange={event =>
                                         updateRos2InterfaceKind(portIndex, event.target.value as 'service' | 'action')}>
-                                        <option value="" disabled>Select kind</option>
-                                        <option value="service">Service</option>
-                                        <option value="action">Action</option>
+                                        <option value="" disabled>{t("Select kind")}</option>
+                                        <option value="service">{t("Service")}</option>
+                                        <option value="action">{t("Action")}</option>
                                       </select>
                                     </label>
                                   )}
@@ -3929,7 +3962,7 @@ const deleteServiceInterface =
                                   {/* Port Name */}
 
                                   <label>
-                                    Port Name
+                                    {t("Port Name")}
                                   </label>
 
                                   <input
@@ -3963,7 +3996,7 @@ const deleteServiceInterface =
                                   >
 
                                     <strong>
-                                      Service Interfaces
+                                      {t("Service Interfaces")}
                                     </strong>
 
 
@@ -3980,7 +4013,7 @@ const deleteServiceInterface =
                                           )
                                       }
                                     >
-                                      + Interface
+                                      {t("+ Interface")}
                                     </button>
 
                                   </div>
@@ -3996,7 +4029,7 @@ const deleteServiceInterface =
                                         className=
                                           "port-unconfigured-info"
                                       >
-                                        Interface未設定
+                                        {t("Interface未設定")}
                                       </div>
                                     )
                                   }
@@ -4025,11 +4058,11 @@ const deleteServiceInterface =
                                           {/* Interface Name */}
 
                                           <label>
-                                            Interface Name
+                                            {t("Interface Name")}
                                           </label>
 
                                           <input
-                                            placeholder="未指定"
+                                            placeholder={t("未指定")}
 
                                             value={
                                               serviceInterface.name ??
@@ -4051,7 +4084,7 @@ const deleteServiceInterface =
                                           {/* Interface Type */}
 
                                           <label>
-                                            Interface Type
+                                            {t("Interface Type")}
                                           </label>
 
                                           {(selectedRTC.moduleKind ?? 'rtc') === 'rtc' ? (
@@ -4059,7 +4092,7 @@ const deleteServiceInterface =
                                               update={value => updateServiceInterface(portIndex, interfaceIndex, 'interfaceType', value)} />
                                           ) : <input
                                             aria-label={`${serviceInterface.name || port.name} Interface Type`}
-                                            placeholder="未指定"
+                                            placeholder={t("未指定")}
                                             value={
                                               serviceInterface.interfaceType ??
                                               ''
@@ -4080,7 +4113,7 @@ const deleteServiceInterface =
                                           {/* Polarity */}
 
                                           <label>
-                                            Polarity
+                                            {t("Polarity")}
                                           </label>
 
                                           <select
@@ -4100,22 +4133,22 @@ const deleteServiceInterface =
                                           >
 
                                             <option value="consumer">
-                                              {(selectedRTC.moduleKind ?? 'rtc') === 'rtc' ? 'Required' : 'Consumer'}
+                                              {t((selectedRTC.moduleKind ?? "rtc") === "rtc" ? "Required" : "Consumer")}
                                             </option>
 
                                             <option value="provider">
-                                              {(selectedRTC.moduleKind ?? 'rtc') === 'rtc' ? 'Provided' : 'Provider'}
+                                              {t((selectedRTC.moduleKind ?? "rtc") === "rtc" ? "Provided" : "Provider")}
                                             </option>
 
                                           </select>
 
 
                                           {(selectedRTC.moduleKind ?? 'rtc') === 'rtc' && <>
-                                            <label className="rtc-profile-field">IDL File<input readOnly value={serviceInterface.profile?.['IDL File'] || idlFile(serviceInterface.interfaceType)} /></label>
+                                            <label className="rtc-profile-field">{t("IDL File")}<input readOnly value={serviceInterface.profile?.['IDL File'] || idlFile(serviceInterface.interfaceType)} /></label>
                                             <Fields values={serviceInterface.profile} fields={['Instance Name', 'Variable Name']}
                                               update={(field, value) => updatePortProfile(port.id, field, value, interfaceIndex)} />
                                             <details>
-                                              <summary>Interface Documentation</summary>
+                                              <summary>{t("Interface Documentation")}</summary>
                                               <Fields values={serviceInterface.profile} fields={['Overview', 'Arguments', 'Return Value', 'Exceptions', 'Precondition', 'Postcondition']}
                                                 multiline={['Overview', 'Arguments', 'Return Value', 'Exceptions', 'Precondition', 'Postcondition']}
                                                 update={(field, value) => updatePortProfile(port.id, field, value, interfaceIndex)} />
@@ -4138,7 +4171,7 @@ const deleteServiceInterface =
                                                 )
                                             }
                                           >
-                                            Interface削除
+                                            {t("Interface削除")}
                                           </button>
 
                                         </div>
@@ -4161,7 +4194,7 @@ const deleteServiceInterface =
                               )
                           }
                         >
-                          Port削除
+                          {t("Port削除")}
                         </button>
 
 
@@ -4190,19 +4223,19 @@ const deleteServiceInterface =
                   <div className="property-content">
 
                     <div className="property-section">
-                      AI Implementation Instructions
+                      {t("AI Implementation Instructions")}
                     </div>
 
 
                     <label>
-                      Summary
+                      {t("Summary")}
                     </label>
 
                     <textarea
                       rows={3}
 
                       placeholder={
-                        'このRTCで実装する処理の概要を記述します。'
+                        t("このRTCで実装する処理の概要を記述します。")
                       }
 
                       value={
@@ -4222,14 +4255,14 @@ const deleteServiceInterface =
 
 
                     <label>
-                      Requirements
+                      {t("Requirements")}
                     </label>
 
                     <textarea
                       rows={7}
 
                       placeholder={
-                        '実装しなければならない機能や動作を記述します。'
+                        t("実装しなければならない機能や動作を記述します。")
                       }
 
                       value={
@@ -4249,14 +4282,14 @@ const deleteServiceInterface =
 
 
                     <label>
-                      Constraints
+                      {t("Constraints")}
                     </label>
 
                     <textarea
                       rows={6}
 
                       placeholder={
-                        '使用するライブラリ、変更してはいけないファイルなどの制約を記述します。'
+                        t("使用するライブラリ、変更してはいけないファイルなどの制約を記述します。")
                       }
 
                       value={
@@ -4276,14 +4309,14 @@ const deleteServiceInterface =
 
 
                     <label>
-                      Notes
+                      {t("Notes")}
                     </label>
 
                     <textarea
                       rows={6}
 
                       placeholder={
-                        '生成AIに伝えておきたい補足情報を記述します。'
+                        t("生成AIに伝えておきたい補足情報を記述します。")
                       }
 
                       value={
@@ -4330,7 +4363,7 @@ const deleteServiceInterface =
               <div className="rtc-dialog-header">
 
                 <h2>
-                  モジュールを選択
+                  {t("モジュールを選択")}
                 </h2>
 
 
@@ -4359,7 +4392,7 @@ const deleteServiceInterface =
                 >
 
                   <div className="rtc-list-name">
-                    + モジュール追加
+                    {t("+ モジュール追加")}
                   </div>
 
 
@@ -4369,30 +4402,30 @@ const deleteServiceInterface =
 
               <div className="rtc-catalog-search">
                 <button className="rtc-create-new-button" disabled={catalogLoading} onClick={loadModuleCatalogs}>
-                  {catalogLoading ? 'カタログ取得中…' : 'カタログ読込（RTC・OpenRTM サンプル・箱庭・ROS 2）'}
+                  {catalogLoading ? t("カタログ取得中…") : t("カタログ読込（RTC・OpenRTM サンプル・箱庭・ROS 2）")}
                 </button>
                 {catalogMessage && <p role="status">{catalogMessage}</p>}
                 {catalogProfileFallback && !catalogLoading && (
                   <button type="button" onClick={() => {
                     addRTC(catalogProfileFallback);
                     setCatalogProfileFallback(undefined);
-                  }}>カタログの基本情報だけで追加</button>
+                  }}>{t("カタログの基本情報だけで追加")}</button>
                 )}
-                <label htmlFor="module-kind-filter">モジュール種別</label>
+                <label htmlFor="module-kind-filter">{t("モジュール種別")}</label>
                 <select id="module-kind-filter" value={moduleKindFilter}
                   onChange={event => setModuleKindFilter(event.target.value as ModuleKind | 'all')}>
-                  <option value="all">すべて</option>
+                  <option value="all">{t("すべて")}</option>
                   <option value="rtc">RTC</option>
-                  <option value="ros2">ROS 2 ノード</option>
-                  <option value="hakoniwa">箱庭アセット</option>
+                  <option value="ros2">{t("ROS 2 ノード")}</option>
+                  <option value="hakoniwa">{t("箱庭アセット")}</option>
                 </select>
-                <label htmlFor="module-list-search">モジュール候補を絞り込む</label>
-                <input id="module-list-search" placeholder="モジュール名・パッケージ名"
+                <label htmlFor="module-list-search">{t("モジュール候補を絞り込む")}</label>
+                <input id="module-list-search" placeholder={t("モジュール名・パッケージ名")}
                   value={moduleQuery} onChange={event => setModuleQuery(event.target.value)} />
               </div>
 
               <div className="rtc-list">
-                {!catalogLoading && matchingModules.length === 0 && <p role="status">条件に一致するモジュールがありません。</p>}
+                {!catalogLoading && matchingModules.length === 0 && <p role="status">{t("条件に一致するモジュールがありません。")}</p>}
 
                 {
                   matchingModules.map(
@@ -4420,18 +4453,18 @@ const deleteServiceInterface =
                         <div className="rtc-list-name">
 
                           {rtc.name}
-                          {rtc.moduleKind === 'hakoniwa' && ' · 箱庭アセット'}
+                          {rtc.moduleKind === 'hakoniwa' && (" · " + t("箱庭アセット"))}
                           {rtc.moduleKind === 'ros2' && ` · ROS 2 / ${rtc.ros2?.package ?? ''}`}
 
                           {(rtc.moduleKind ?? 'rtc') === 'rtc' && rtc.rtcBuilder?.basic?.Language &&
                             ` · ${rtc.rtcBuilder.basic.Language}`}
-                          {sampleTemplates.includes(rtc) && ' · OpenRTM サンプル'}
+                          {sampleTemplates.includes(rtc) && (" · " + t("OpenRTM サンプル"))}
                         </div>
 
 
                         <div className="rtc-list-ports">
 
-                          Data:
+                          {t("Data:")}
                           {' '}
 
                           {
@@ -4446,7 +4479,7 @@ const deleteServiceInterface =
                           {' / '}
 
 
-                          Service:
+                          {t("Service:")}
                           {' '}
 
                           {

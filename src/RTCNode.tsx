@@ -1,3 +1,4 @@
+import { useLanguage } from './i18n';
 import { useLayoutEffect } from 'react';
 import {
   Handle,
@@ -21,6 +22,7 @@ export default function RTCNode({
   data,
   selected,
 }: NodeProps) {
+  const { t } = useLanguage();
 
   const rtc =
     data as RTCNodeData;
@@ -120,12 +122,12 @@ export default function RTCNode({
 
         {host && (
           <div className="rtc-host" title={host}>
-            Host: {host}
+            {t("Host:")} {host}
           </div>
         )}
 
         <div className="rtc-state">
-          {rtc.state}
+          {t(rtc.state)}
         </div>
 
       </div>
@@ -145,7 +147,7 @@ export default function RTCNode({
         (
           <>
             <div className="rtc-section-title">
-              Data Ports
+              {t("Data Ports")}
             </div>
 
             <div className="rtc-data-ports">
@@ -237,7 +239,7 @@ export default function RTCNode({
         (
           <>
             <div className="rtc-section-title">
-              Service Ports
+              {t("Service Ports")}
             </div>
 
             <div className="rtc-service-ports">

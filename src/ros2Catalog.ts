@@ -8,7 +8,7 @@ type CatalogNode = {
   executable: string;
   description: string;
   interfaceSummary: string;
-  source?: { reviewNote?: string };
+  source?: { reviewNote?: string; urls?: string[]; implementationUrl?: string; upstreamSource?: { url?: string } };
   topics: (Interface & { direction: 'input' | 'output' })[];
   servicesAndActions: (Interface & { kind: 'service' | 'action'; role?: 'client' | 'server' })[];
   parameters?: Ros2CatalogParameter[];
