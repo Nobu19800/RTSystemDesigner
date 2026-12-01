@@ -70,27 +70,4 @@ export function validRos2Connection(source: RTCPort, target: RTCPort): boolean {
     && target.interfaces.some(to => to.polarity === 'provider' && to.interfaceType === from.interfaceType));
 }
 
-export function validRos2Transport(source: RTCPort, target: RTCPort, sourceIsRos: boolean): boolean {
-  if (source.portType !== 'data' || target.portType !== 'data'
-    || source.direction !== 'out' || target.direction !== 'in') return false;
-  const ros = sourceIsRos ? source : target;
-  const rtc = sourceIsRos ? target : source;
-  const type = (rtc.dataType ?? '').replace(/^IDL:/, '').replace(/:1\.0$/, '').replace('::', '/');
-  const numeric: Record<string, string> = {
-    Float: 'Float32', Double: 'Float64', Short: 'Int16', Long: 'Int32',
-    UShort: 'UInt16', ULong: 'UInt32',
-  };
-  const match = /^RTC\/Timed(Float|Double|Short|Long|UShort|ULong)(Seq)?$/.exec(type);
-  if (match) {
-    return ros.dataType === `std_msgs/msg/${numeric[match[1]]}${match[2] ? 'MultiArray' : ''}`;
-  }
-  const other: Record<string, string> = {
-    'RTC/TimedString': 'std_msgs/msg/String',
-    'RTC/TimedPoint3D': 'geometry_msgs/msg/PointStamped',
-    'RTC/TimedQuaternion': 'geometry_msgs/msg/QuaternionStamped',
-    'RTC/TimedVector3D': 'geometry_msgs/msg/Vector3Stamped',
-    'RTC/CameraImage': 'sensor_msgs/msg/Image',
-  };
-  return other[type] === ros.dataType;
-}
 

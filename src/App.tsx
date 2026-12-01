@@ -36,7 +36,7 @@ import type { RTCBuilderProfile } from './RTCProfileSettings';
 import { catalogRoot, catalogSourceLinks, readHakoniwaCatalog, readRtcCatalog, ros2SourceLinks, rtcCatalogProfileUrl, rtcSourceLinks } from './moduleCatalog';
 import { parseRtcProfile } from './rtcProfileXml';
 import { dataTypeOptions, rtcServiceInterfaceTypes } from './dataTypes';
-import { readRos2Catalog, ros2Ports, validRos2Connection, validRos2Transport } from './ros2Catalog';
+import { readRos2Catalog, ros2Ports, validRos2Connection } from './ros2Catalog';
 
 import type {
   RTCNodeData,
@@ -832,7 +832,9 @@ function RTCEditor() {
         if (sourceKind === 'ros2' || targetKind === 'ros2') {
           if (sourceKind === targetKind) return validRos2Connection(portA, portB);
           if (sourceKind === 'hakoniwa' || targetKind === 'hakoniwa') return false;
-          return validRos2Transport(portA, portB, sourceKind === 'ros2');
+          // Custom serializers and deserializers are provided at implementation time.
+          return portA.portType === 'data' && portB.portType === 'data'
+            && portA.direction === 'out' && portB.direction === 'in';
         }
 
         /*
