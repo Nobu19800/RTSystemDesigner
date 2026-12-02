@@ -3191,7 +3191,7 @@ const deleteServiceInterface =
                       )
                   }
                 >
-                  {t("Configuration")}
+                  {t("RTC Configuration")}
                 </button>
 
 
