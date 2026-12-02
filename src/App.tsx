@@ -3252,7 +3252,7 @@ const deleteServiceInterface =
               {rtcKind && (propertyTab === 'activity' || propertyTab === 'fsm' || propertyTab === 'documentation') &&
                 <div className="property-content">
                   <ProfileSettings key={selectedNodeId} section={propertyTab}
-                    profile={selectedRTC.rtcBuilder ?? {}} update={updateBuilderProfile} />
+                    profile={selectedRTC.rtcBuilder ?? {}} language={selectedRTC.language} update={updateBuilderProfile} />
                 </div>}
               {(selectedRTC.moduleKind ?? 'rtc') === 'rtc' && propertyTab === 'rtc-xml' &&
                 <RTCProfileXmlEditor key={selectedNodeId} data={selectedRTC} idlFile={idlFile} update={next => {
@@ -3416,7 +3416,7 @@ const deleteServiceInterface =
                     )}
                     {(selectedRTC.moduleKind ?? 'rtc') === 'rtc' &&
                       <ProfileSettings key={selectedNodeId} section="general"
-                        profile={selectedRTC.rtcBuilder ?? {}} update={updateBuilderProfile} />}
+                        profile={selectedRTC.rtcBuilder ?? {}} language={selectedRTC.language} update={updateBuilderProfile} />}
 
                   </div>
 

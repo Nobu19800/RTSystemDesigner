@@ -159,6 +159,7 @@ export type Ros2CatalogParameter = {
 };
 
 export type RTCNodeData = {
+  language?: string;
   sourceLinks?: CatalogSourceLink[];
   launch?: RTCInstalledLaunch;
   moduleKind?: ModuleKind;

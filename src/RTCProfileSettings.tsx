@@ -94,9 +94,10 @@ export type RTCBuilderProfile = {
   fsm?: { enabled?: boolean; kind?: string; scxml?: string; portName?: string; variableName?: string };
 };
 
-export function ProfileSettings({ section, profile, update }: {
+export function ProfileSettings({ section, profile, language, update }: {
   section: 'general' | 'activity' | 'fsm' | 'documentation';
   profile: RTCBuilderProfile;
+  language?: string;
   update: (patch: Partial<RTCBuilderProfile>) => void;
 }) {
   const { t } = useLanguage();
@@ -125,7 +126,7 @@ export function ProfileSettings({ section, profile, update }: {
       <Choice label="Component Type" value={basic['Component Type']} options={['STATIC', 'UNIQUE', 'COMMUTATIVE']} update={value => setBasic('Component Type', value)} />
       <Choice label="Activity Type" value={basic['Activity Type']} options={['PERIODIC', 'SPORADIC', 'EVENTDRIVEN']} update={value => setBasic('Activity Type', value)} />
       <Choice label="Execution Context" value={basic['Execution Context']} options={['PeriodicExecutionContext', 'ExtTrigExecutionContext']} update={value => setBasic('Execution Context', value)} />
-      <RadioOptions label="Generation Language" value={basic.Language ?? 'C++'} options={['C++', 'Java', 'Python', 'Lua', 'Processing']} update={value => setBasic('Language', value)} />
+      <RadioOptions label="Generation Language" value={basic.Language?.trim() || language?.trim() || 'C++'} options={['C++', 'Java', 'Python', 'Lua', 'Processing']} update={value => setBasic('Language', value)} />
       <Toggle label="Choreonoid" checked={basic.Choreonoid === 'true'} update={value => setBasic('Choreonoid', String(value))} />
     </section>}
     {section === 'activity' && <section className="port-property">
