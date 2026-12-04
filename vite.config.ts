@@ -10,5 +10,7 @@ export default defineConfig(({ command, mode }) => ({
     ...(command === 'serve' && mode === 'local-integration' ? [localSessions()] : []),
   ],
 
+  // The session middleware applies its own origin policy, including preflights.
+  ...(mode === 'local-integration' ? { server: { cors: false } } : {}),
   base: '/RTSystemDesigner/',
 }));

@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 import express from 'express';
 import type { Plugin } from 'vite';
 
+const pagesOrigin = 'https://nobu19800.github.io';
+
 function hasComposition(body: unknown): body is Record<string, unknown> {
   if (!body || typeof body !== 'object') return false;
   const session = body as Record<string, unknown>;
@@ -17,6 +19,29 @@ export function localSessions(): Plugin {
     configureServer({ middlewares }) {
       const sessions = new Map<string, Record<string, unknown>>();
       const api = express();
+      api.use((req, res, next) => {
+        const host = req.get('host') ?? '';
+        if (!/^(127\.0\.0\.1|localhost)(:\d+)?$/.test(host)) {
+          res.sendStatus(403);
+          return;
+        }
+        const origin = req.get('origin');
+        if (origin && origin !== pagesOrigin && origin !== `http://${host}`) {
+          res.sendStatus(403);
+          return;
+        }
+        res.vary('Origin');
+        if (origin === pagesOrigin) {
+          res.set('Access-Control-Allow-Origin', pagesOrigin);
+          res.set('Access-Control-Allow-Methods', 'GET, POST, PUT, OPTIONS');
+          res.set('Access-Control-Allow-Headers', 'Content-Type');
+        }
+        if (req.method === 'OPTIONS') {
+          res.sendStatus(204);
+          return;
+        }
+        next();
+      });
       api.use(express.json({ limit: '2mb' }));
 
       api.post('/', (req, res) => {
@@ -28,9 +53,17 @@ export function localSessions(): Plugin {
         }
         const sessionId = randomUUID();
         sessions.set(sessionId, session);
+        const localPort = req.socket.localPort ?? 5173;
+        const pagesUrl = new URL('/RTSystemDesigner/', pagesOrigin);
+        pagesUrl.search = new URLSearchParams({
+          session: sessionId,
+          sessionServer: 'local',
+          sessionPort: String(localPort),
+        }).toString();
         res.status(201).json({
           sessionId,
           designerUrl: `http://${req.get('host')}/RTSystemDesigner/?session=${sessionId}`,
+          pagesDesignerUrl: pagesUrl.href,
         });
       });
 

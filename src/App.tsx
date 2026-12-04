@@ -56,8 +56,12 @@ import './App.css';
  * React Flow Node Types
  * ========================================================= */
 
-const API_BASE_URL =
-  import.meta.env.MODE === 'local-integration'
+const sessionParams = new URLSearchParams(window.location.search);
+const localSessionRequested = sessionParams.get('sessionServer') === 'local';
+const localSessionPort = Number(sessionParams.get('sessionPort') ?? '5173');
+const API_BASE_URL = localSessionRequested
+  ? `http://127.0.0.1:${Number.isInteger(localSessionPort) && localSessionPort >= 1 && localSessionPort <= 65535 ? localSessionPort : 5173}`
+  : import.meta.env.MODE === 'local-integration'
     ? ''
     : 'https://rt-session-server.rtsystem-designer-web.workers.dev';
 
@@ -2952,6 +2956,7 @@ const deleteServiceInterface =
             {t("保存")}
           </button>
 
+          {localSessionRequested && <span title={API_BASE_URL}>{t("ローカルセッション")}</span>}
         </div>
 
       </header>

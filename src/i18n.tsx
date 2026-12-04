@@ -65,6 +65,7 @@ const labels: Record<string, readonly [string, string]> = {
   "+ モジュール追加": ["+ Add module", "+ モジュール追加"],
   "保存": ["Save", "保存"],
   "Sessionを読み込んでいます...": ["Loading session…", "セッションを読み込んでいます…"],
+  "ローカルセッション": ["Local session", "ローカルセッション"],
   "Sessionが指定されていません。": ["No session was specified.", "セッションが指定されていません。"],
   "Sessionの取得に失敗しました": ["Failed to load the session", "セッションの取得に失敗しました"],
   "Sessionにcomponentsまたはedgesがありません": ["The session must contain components and edges.", "セッションに components または edges がありません。"],
