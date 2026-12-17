@@ -1,6 +1,6 @@
-import type { CatalogSourceLink, RTCInstalledLaunch, RTCNodeData, RTCPort } from './rtcTypes';
+import type { CatalogSourceLink, OrinOperation, RTCServicePort, RTCInstalledLaunch, RTCNodeData, RTCPort } from './rtcTypes';
 
-type CatalogModule = Pick<RTCNodeData, 'moduleKind' | 'name' | 'ports' | 'catalogId' | 'ros2' | 'rtcBuilder' | 'launch' | 'sourceLinks'> & {
+type CatalogModule = Pick<RTCNodeData, 'moduleKind' | 'name' | 'ports' | 'catalogId' | 'ros2' | 'orin' | 'rtcBuilder' | 'launch' | 'sourceLinks'> & {
   description: string;
   notes?: string;
   repositoryUrl?: string;
@@ -39,6 +39,34 @@ type AssetEntry = {
 };
 
 export const catalogRoot = 'https://raw.githubusercontent.com/Nobu19800/RTC-Agent-Tools/main/catalog';
+
+export function readRos1Catalog(value: unknown): CatalogModule[] {
+  const catalog = value as { catalogKind?: string; nodes?: {
+    catalogId: string; package: string; executable: string; description: string;
+    sourceUrl: string; notes: string; topics: { name: string; direction: 'input' | 'output'; dataType: string }[];
+  }[] } | null;
+  if (catalog?.catalogKind !== 'ros1-nodes' || !Array.isArray(catalog.nodes)) {
+    throw new Error('Invalid ROS 1 catalog.');
+  }
+  return catalog.nodes.map(node => {
+    if (!node || typeof node.catalogId !== 'string' || typeof node.package !== 'string'
+      || typeof node.executable !== 'string' || !Array.isArray(node.topics)
+      || node.topics.some(topic => typeof topic?.name !== 'string'
+        || !['input', 'output'].includes(topic.direction)
+        || typeof topic.dataType !== 'string' || !/^\w+\/\w+$/.test(topic.dataType))) {
+      throw new Error('Invalid ROS 1 catalog node.');
+    }
+    return {
+      moduleKind: 'ros1', catalogId: node.catalogId, name: node.executable, description: node.description,
+      notes: [`ROS 1 · ${node.package}`, node.notes].filter(Boolean).join('\n\n'),
+      sourceLinks: node.sourceUrl ? [{ label: 'Source', url: node.sourceUrl }] : [],
+      ports: node.topics.map((topic, index): RTCPort => ({
+        id: `topic-${index + 1}`, name: topic.name, portType: 'data',
+        direction: topic.direction === 'input' ? 'in' : 'out', dataType: topic.dataType,
+      })),
+    };
+  });
+}
 
 export function catalogSourceLinks(value: unknown): CatalogSourceLink[] {
   if (!Array.isArray(value)) return [];
@@ -132,5 +160,58 @@ export function readHakoniwaCatalog(value: unknown): CatalogModule[] {
         label: path.startsWith('tools/') ? 'Implementation Source' : 'Asset Catalog Entry',
         url: `https://github.com/hakoniwalab/hakoniwa-business-pack/blob/main/${path}`,
       }))) };
+  });
+}
+
+export function readOrinCatalog(value: unknown): CatalogModule[] {
+  type ProviderEntry = {
+    componentName: string;
+    description: string;
+    catalogId: string;
+    provider: string;
+    services?: (OrinOperation & { role: string })[];
+    ioVariables: NonNullable<RTCNodeData['orin']>['variables'];
+    unavailableVariables?: { object: string; variableName: string }[];
+    source?: { path?: string };
+  };
+  const catalog = value as { catalogKind?: string; providers?: ProviderEntry[] } | null;
+  if (catalog?.catalogKind !== 'orin-providers' || !Array.isArray(catalog.providers)) {
+    throw new Error('Invalid ORiN provider catalog');
+  }
+  return catalog.providers.map(entry => {
+    if (typeof entry?.componentName !== 'string' || typeof entry.provider !== 'string'
+      || typeof entry.catalogId !== 'string' || !Array.isArray(entry.ioVariables)) {
+      throw new Error('Invalid ORiN provider entry');
+    }
+    const profilePath = entry.source?.path;
+    const sourceLinks = typeof profilePath === 'string'
+      && /^profiles\/iso22166-202\/orin\/[\w/-]+\/(?:iso22166_202|ISO)\.xml$/.test(profilePath)
+      ? [{ label: profilePath.slice(profilePath.lastIndexOf('/') + 1), url: `https://github.com/Nobu19800/RTC-Agent-Tools/blob/main/${profilePath}` }]
+      : [];
+    const unavailable = (entry.unavailableVariables ?? []).map(variable => ({
+      ...variable, id: `${variable.object}.${variable.variableName}`,
+    }));
+    const ports = new Map<string, RTCServicePort>();
+    for (const service of entry.services ?? []) {
+      if (service.role !== 'provider' || typeof service.method !== 'string' || !service.method.trim()) continue;
+      const portName = `${service.object}.${service.method}`;
+      let port = ports.get(portName);
+      if (!port) {
+        port = { id: `orin-${service.method.toLowerCase()}-${service.object}`, name: portName,
+          portType: 'service', interfaces: [] };
+        ports.set(portName, port);
+      }
+      port.interfaces.push({
+        name: service.command,
+        interfaceType: `ORiN2::${service.caoClass}::${service.command}`,
+        polarity: 'provider',
+        orinOperation: service,
+      });
+    }
+    return {
+      moduleKind: 'orin', name: entry.componentName, catalogId: entry.catalogId, ports: [...ports.values()],
+      description: entry.description, sourceLinks,
+      orin: { provider: entry.provider, variables: [...entry.ioVariables, ...unavailable] },
+    };
   });
 }

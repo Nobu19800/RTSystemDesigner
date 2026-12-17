@@ -97,6 +97,8 @@ export default function RTCNode({
         'rtc-node',
         rtc.moduleKind === 'hakoniwa' ? 'hakoniwa-node' : '',
         rtc.moduleKind === 'ros2' ? 'ros2-node' : '',
+        rtc.moduleKind === 'ros1' ? 'ros1-node' : '',
+        rtc.moduleKind === 'orin' ? 'orin-node' : '',
 
         `rtc-state-${rtc.state.toLowerCase()}`,
 
@@ -113,7 +115,7 @@ export default function RTCNode({
       <div className="rtc-header">
 
         <div className="rtc-title">
-          {rtc.name}{rtc.moduleKind === 'ros2' && ' · ROS 2'}
+          {rtc.name}{rtc.moduleKind === 'ros1' && ' · ROS 1'}{rtc.moduleKind === 'ros2' && ' · ROS 2'}{rtc.moduleKind === 'orin' && ' · ORiN2'}
         </div>
 
         <div className="rtc-instance">
@@ -260,10 +262,11 @@ export default function RTCNode({
 
                       <div className="service-port-name">
                         {port.rosInterfaceKind ? `${port.rosInterfaceKind}: ${port.name}` : port.name}
+                        {rtc.moduleKind === 'orin' && ` · P ×${port.interfaces.length}`}
                       </div>
 
 
-                      <div className="service-interface-list">
+                      {rtc.moduleKind !== 'orin' && <div className="service-interface-list">
 
                         {
                           port.interfaces.map(
@@ -309,7 +312,7 @@ export default function RTCNode({
                           )
                         }
 
-                      </div>
+                      </div>}
 
                     </div>
 

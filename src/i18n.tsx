@@ -4,6 +4,12 @@ import type { ReactNode } from 'react';
 export type Language = 'en' | 'ja';
 
 const labels: Record<string, readonly [string, string]> = {
+  "ORiN2 Provider": ["ORiN2 Provider", "ORiN2 プロバイダ"],
+  "Type unspecified": ["Type unspecified in manual", "公式資料で型の記載なし"],
+  "Property getter": ["Property getter", "プロパティ取得"],
+  "ORiN2 Provided Services": ["ORiN2 Provided Services", "ORiN2 提供サービス"],
+  "ORiN2 Variables": ["ORiN2 Variables", "ORiN2 変数"],
+  "Unavailable": ["Unavailable", "取得不可"],
   "Source Links": ["Source Links", "出典リンク"],
   "Repository": ["Repository", "リポジトリ"],
   "Source Directory": ["Source Directory", "ソースのディレクトリ"],
@@ -79,6 +85,7 @@ const labels: Record<string, readonly [string, string]> = {
   "Module Name": ["Module Name", "モジュール名"],
   "Module Kind": ["Module Kind", "モジュール種別"],
   "Hakoniwa Asset": ["Hakoniwa Asset", "箱庭アセット"],
+  "ROS 1 Node": ["ROS 1 Node", "ROS 1 ノード"],
   "ROS 2 Node": ["ROS 2 Node", "ROS 2 ノード"],
   "Instance Name": ["Instance Name", "インスタンス名"],
   "State": ["State", "状態"],
@@ -208,7 +215,7 @@ const labels: Record<string, readonly [string, string]> = {
   "License / Terms": ["License / Terms", "ライセンス・条件"],
   "OpenRTM サンプル": ["OpenRTM samples", "OpenRTM サンプル"],
   "カタログ取得中…": ["Loading catalogs…", "カタログ取得中…"],
-  "カタログ読込（RTC・OpenRTM サンプル・箱庭・ROS 2）": ["Load catalogs (RTC, OpenRTM samples, Hakoniwa, ROS 2)", "カタログ読込（RTC・OpenRTM サンプル・箱庭・ROS 2）"],
+  "カタログ読込（RTC・OpenRTM サンプル・箱庭・ROS 2・ORiN2）": ["Load catalogs (RTC, OpenRTM samples, Hakoniwa, ROS 2, ORiN2)", "カタログ読込（RTC・OpenRTM サンプル・箱庭・ROS 2・ORiN2）"],
   "RTC.xml URL がありません。": ["No RTC.xml URL is available.", "RTC.xml URL がありません。"],
   "JSONを読み込みました。": ["JSON imported.", "JSON を読み込みました。"],
   "システム構成を保存しました。": ["System design saved.", "システム構成を保存しました。"],

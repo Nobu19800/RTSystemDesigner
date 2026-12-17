@@ -981,3 +981,7 @@ textarea {
 .hakoniwa-node .rtc-header { background: #e8f6ec; }
 .ros2-node { border-color: #526fc5; }
 .ros2-node .rtc-header { background: #edf1fc; }
+.ros1-node { border-color: #b76516; }
+.ros1-node .rtc-header { background: #fff0dc; color: #512807; }
+.orin-node { border-color: #8052a8; }
+.orin-node .rtc-header { background: #f3e9fd; color: #442662; }

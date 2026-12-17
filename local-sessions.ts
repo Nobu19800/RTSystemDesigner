@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
+import { resolve } from 'node:path';
 import express from 'express';
 import type { Plugin } from 'vite';
 
@@ -16,7 +18,20 @@ function hasComposition(body: unknown): body is Record<string, unknown> {
 export function localSessions(): Plugin {
   return {
     name: 'local-session-api',
-    configureServer({ middlewares }) {
+    configureServer({ middlewares, config }) {
+      for (const kind of ['orin', 'ros1']) {
+        middlewares.use(`${config.base}catalog/${kind}_catalog.json`, async (req, res, next) => {
+          if (req.method !== 'GET') return next();
+          try {
+            const catalog = await readFile(resolve(config.root, `../RTC-Agent-Tools/catalog/${kind}_catalog.json`));
+            res.setHeader('Content-Type', 'application/json; charset=utf-8');
+            res.end(catalog);
+          } catch {
+            res.statusCode = 404;
+            res.end();
+          }
+        });
+      }
       const sessions = new Map<string, Record<string, unknown>>();
       const api = express();
       api.use((req, res, next) => {

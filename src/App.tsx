@@ -33,7 +33,7 @@ import rtcIdlFiles from './rtcIdlFiles.json';
 import { Choice, DataTypePicker, Fields, ProfileSettings } from './RTCProfileSettings';
 import { positions } from './rtcProfileOptions';
 import type { RTCBuilderProfile } from './RTCProfileSettings';
-import { catalogRoot, catalogSourceLinks, readHakoniwaCatalog, readRtcCatalog, ros2SourceLinks, rtcCatalogProfileUrl, rtcSourceLinks } from './moduleCatalog';
+import { catalogRoot, catalogSourceLinks, readHakoniwaCatalog, readOrinCatalog, readRos1Catalog, readRtcCatalog, ros2SourceLinks, rtcCatalogProfileUrl, rtcSourceLinks } from './moduleCatalog';
 import { parseRtcProfile } from './rtcProfileXml';
 import { dataTypeOptions, rtcServiceInterfaceTypes } from './dataTypes';
 import { readRos2Catalog, ros2Ports, validRos2Connection } from './ros2Catalog';
@@ -403,7 +403,9 @@ function RTCEditor() {
     ...(catalogsByKind.rtc ?? []).filter(template => !sampleIdentities.has(rtcIdentity(template))),
     ...sampleTemplates,
     ...(catalogsByKind.hakoniwa ?? []),
+    ...(catalogsByKind.ros1 ?? []),
     ...(catalogsByKind.ros2 ?? []),
+    ...(catalogsByKind.orin ?? []),
   ];
   const [catalogLoading, setCatalogLoading] = useState(false);
   const [catalogMessage, setCatalogMessage] = useState('');
@@ -413,7 +415,7 @@ function RTCEditor() {
   const moduleSearchWords = moduleQuery.trim().toLowerCase().split(/\s+/);
   const matchingModules = [...rtcTemplates, ...catalogTemplates].filter(template => {
     if (moduleKindFilter !== 'all' && (template.moduleKind ?? 'rtc') !== moduleKindFilter) return false;
-    const text = [template.name, template.ros2?.package, template.rtcBuilder?.basic?.Language].join(' ').toLowerCase();
+    const text = [template.name, template.ros2?.package, template.orin?.provider, template.rtcBuilder?.basic?.Language].join(' ').toLowerCase();
     return moduleSearchWords.every(word => text.includes(word));
   });
   const [designIdentity, setDesignIdentity] = useState({
@@ -513,13 +515,16 @@ function RTCEditor() {
       : null;
 
   const savedSourceLinks = catalogSourceLinks(selectedRTC?.sourceLinks);
-  const sourceLinks = savedSourceLinks.length ? savedSourceLinks
-    : (selectedRTC?.moduleKind ?? 'rtc') === 'rtc' && selectedRTC
-      ? rtcSourceLinks(selectedRTC as RTCTemplate)
-      : catalogSourceLinks(selectedRTC?.catalogId
-        ? catalogTemplates.find(template => template.moduleKind === selectedRTC.moduleKind
-          && template.catalogId === selectedRTC.catalogId)?.sourceLinks
-        : undefined);
+  const currentSourceLinks = catalogSourceLinks(selectedRTC?.catalogId
+    ? catalogTemplates.find(template => template.moduleKind === selectedRTC.moduleKind
+      && template.catalogId === selectedRTC.catalogId)?.sourceLinks
+    : undefined);
+  const sourceLinks = selectedRTC?.moduleKind === 'orin' && currentSourceLinks.length
+    ? currentSourceLinks
+    : savedSourceLinks.length ? savedSourceLinks
+      : (selectedRTC?.moduleKind ?? 'rtc') === 'rtc' && selectedRTC
+        ? rtcSourceLinks(selectedRTC as RTCTemplate)
+        : currentSourceLinks;
 
 
   /* =======================================================
@@ -833,6 +838,14 @@ function RTCEditor() {
         const kindOf = (id: string) => (nodes.find(node => node.id === id)?.data as RTCNodeData)?.moduleKind;
         const sourceKind = kindOf(connection.source);
         const targetKind = kindOf(connection.target);
+        if (sourceKind === 'ros1' || targetKind === 'ros1') {
+          const otherKind = sourceKind === 'ros1' ? targetKind : sourceKind;
+          if (otherKind && otherKind !== 'ros1' && otherKind !== 'rtc') return false;
+          return portA.portType === 'data' && portB.portType === 'data'
+            && portA.direction === 'out' && portB.direction === 'in'
+            && (otherKind !== 'ros1' || (/^\w+\/\w+$/.test(portA.dataType)
+              && portA.dataType === portB.dataType));
+        }
         if (sourceKind === 'ros2' || targetKind === 'ros2') {
           if (sourceKind === targetKind) return validRos2Connection(portA, portB);
           if (sourceKind === 'hakoniwa' || targetKind === 'hakoniwa') return false;
@@ -1024,6 +1037,7 @@ function RTCEditor() {
 
         const sourceKind = (nodes.find(node => node.id === connection.source)?.data as RTCNodeData)?.moduleKind;
         const targetKind = (nodes.find(node => node.id === connection.target)?.data as RTCNodeData)?.moduleKind;
+        const ros1Transport = sourceKind === 'ros1' || targetKind === 'ros1';
         const ros2Transport = (sourceKind === 'ros2') !== (targetKind === 'ros2');
         setEdges(
           (currentEdges) =>
@@ -1044,7 +1058,7 @@ function RTCEditor() {
 
                   connectionType:
                     'data',
-                  ...(ros2Transport ? { transport: 'ros2' } : {}),
+                  ...(ros1Transport ? { transport: 'ros1' } : ros2Transport ? { transport: 'ros2' } : {}),
 
                 },
 
@@ -1215,7 +1229,9 @@ const createNewModule =
 
         const prefix = template.moduleKind === 'ros2'
           ? template.name.toLowerCase().replace(/[^a-z0-9_]/g, '_')
-          : template.name.toLowerCase();
+          : template.moduleKind === 'orin'
+            ? template.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')
+            : template.name.toLowerCase();
         let number = rtcCount;
         const separator = template.moduleKind === 'ros2' ? '_' : '-';
         while (nodes.some(node => node.id === `${prefix}${separator}${number}`)) number += 1;
@@ -1639,7 +1655,9 @@ const updateRTCType =
     const catalogs = [
       { kind: 'rtc', label: 'RTC', read: readRtcCatalog },
       { kind: 'openrtm_samples', label: t("OpenRTM サンプル"), read: readRtcCatalog },
+      { kind: 'orin', label: t("ORiN2 Provider"), read: readOrinCatalog },
       { kind: 'hakoniwa', label: t("Hakoniwa Asset"), read: readHakoniwaCatalog },
+      { kind: 'ros1', label: 'ROS 1', read: readRos1Catalog },
       { kind: 'ros2', label: 'ROS 2', read: (value: unknown) => readRos2Catalog(value).map(node => ({
         moduleKind: 'ros2' as const, catalogId: node.catalogId, name: node.executable, ports: ros2Ports(node),
         description: node.description,
@@ -1650,7 +1668,10 @@ const updateRTCType =
       })) },
     ] as const;
     const results = await Promise.allSettled(catalogs.map(async ({ kind, read }) => {
-      const response = await fetch(`${catalogRoot}/${kind}_catalog.json`);
+      const catalogUrl = `${catalogRoot}/${kind}_catalog.json`;
+      const local = (kind === 'orin' || kind === 'ros1') && import.meta.env.MODE === 'local-integration'
+        ? await fetch(`${import.meta.env.BASE_URL}catalog/${kind}_catalog.json`) : undefined;
+      const response = local?.ok ? local : await fetch(catalogUrl);
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       return read(await response.json()).map(({ description, notes, ...module }) => ({
         ...module,
@@ -3308,7 +3329,9 @@ const deleteServiceInterface =
                      >
                        <option value="rtc">RTC</option>
                        <option value="hakoniwa">{t("Hakoniwa Asset")}</option>
+                       <option value="ros1">{t("ROS 1 Node")}</option>
                        <option value="ros2">{t("ROS 2 Node")}</option>
+                       <option value="orin">{t("ORiN2 Provider")}</option>
                      </select>
 
                     {sourceLinks.length > 0 && (
@@ -3323,6 +3346,64 @@ const deleteServiceInterface =
                             </li>
                           ))}
                         </ul>
+                      </section>
+                    )}
+
+                    {selectedRTC.moduleKind === 'orin' && selectedRTC.ports.some(port =>
+                      port.portType === 'service' && port.interfaces.some(item => item.orinOperation || item.orinExecute)) && (
+                      <section aria-label={t("ORiN2 Provided Services")}>
+                        <div className="property-section">{t("ORiN2 Provided Services")}</div>
+                        {selectedRTC.ports.map(port => {
+                          if (port.portType !== 'service') return null;
+                          const operations = port.interfaces.map(item => item.orinOperation ?? item.orinExecute)
+                            .filter(operation => operation !== undefined);
+                          if (!operations.length) return null;
+                          return (
+                            <details key={port.id} open>
+                              <summary>{port.name} · {t("Provided")}</summary>
+                              <ul>
+                                {operations.map(operation => (
+                                  <li key={operation.command}>
+                                    {(operation.overloads ?? [operation.arguments]).map((parameters, index) => (
+                                      <div key={index}>
+                                        <code>{operation.command}{operation.memberKind === 'property-get' ? '' : `(${parameters.map(argument =>
+                                          `${argument.name}${argument.repeatable ? "..." : ""}${argument.optional ? "?" : ""}: ${argument.type === "unspecified" ? t("Type unspecified") : argument.type}`).join(', ')})`}
+                                          {' → '}{operation.dataType === 'unspecified' ? t("Type unspecified") : operation.dataType}
+                                          {operation.returnVariant && ` [${operation.returnVariant.arrayLength}; ${operation.returnVariant.wrapper}]`}
+                                        </code>
+                                      </div>
+                                    ))}
+                                    {operation.memberKind === 'property-get' && <small>{t("Property getter")}</small>}
+                                  </li>
+                                ))}
+                              </ul>
+                            </details>
+                          );
+                        })}
+                      </section>
+                    )}
+
+                    {selectedRTC.moduleKind === 'orin' && selectedRTC.orin && (
+                      <section aria-label={t("ORiN2 Variables")}>
+                        <div className="property-section">{t("ORiN2 Variables")}</div>
+                        <p><code>{selectedRTC.orin.provider}</code></p>
+                        {[...new Set(selectedRTC.orin.variables.map(variable => variable.object))].map(name => {
+                          const variables = selectedRTC.orin?.variables.filter(variable => variable.object === name) ?? [];
+                          return (
+                            <details key={name} open>
+                              <summary>{name} ({variables.length})</summary>
+                              <ul>
+                                {variables.map(variable => (
+                                  <li key={variable.id}>
+                                    <code>{variable.variableName}</code>
+                                    {' · '}{variable.dataType ?? t("Unavailable")}
+                                    {variable.observedLength !== undefined && ` (${variable.observedLength})`}
+                                  </li>
+                                ))}
+                              </ul>
+                            </details>
+                          );
+                        })}
                       </section>
                     )}
 
@@ -4409,7 +4490,7 @@ const deleteServiceInterface =
 
               <div className="rtc-catalog-search">
                 <button className="rtc-create-new-button" disabled={catalogLoading} onClick={loadModuleCatalogs}>
-                  {catalogLoading ? t("カタログ取得中…") : t("カタログ読込（RTC・OpenRTM サンプル・箱庭・ROS 2）")}
+                  {catalogLoading ? t("カタログ取得中…") : t("カタログ読込（RTC・OpenRTM サンプル・箱庭・ROS 2・ORiN2）")}
                 </button>
                 {catalogMessage && <p role="status">{catalogMessage}</p>}
                 {catalogProfileFallback && !catalogLoading && (
@@ -4423,7 +4504,9 @@ const deleteServiceInterface =
                   onChange={event => setModuleKindFilter(event.target.value as ModuleKind | 'all')}>
                   <option value="all">{t("すべて")}</option>
                   <option value="rtc">RTC</option>
+                  <option value="ros1">{t("ROS 1 Node")}</option>
                   <option value="ros2">{t("ROS 2 ノード")}</option>
+                  <option value="orin">{t("ORiN2 Provider")}</option>
                   <option value="hakoniwa">{t("箱庭アセット")}</option>
                 </select>
                 <label htmlFor="module-list-search">{t("モジュール候補を絞り込む")}</label>
@@ -4461,6 +4544,8 @@ const deleteServiceInterface =
 
                           {rtc.name}
                           {rtc.moduleKind === 'hakoniwa' && (" · " + t("箱庭アセット"))}
+                          {rtc.moduleKind === 'orin' && ` · ${t("ORiN2 Provider")} / ${rtc.orin?.provider ?? ''}`}
+                          {rtc.moduleKind === 'ros1' && ' · ROS 1'}
                           {rtc.moduleKind === 'ros2' && ` · ROS 2 / ${rtc.ros2?.package ?? ''}`}
 
                           {(rtc.moduleKind ?? 'rtc') === 'rtc' && rtc.rtcBuilder?.basic?.Language &&

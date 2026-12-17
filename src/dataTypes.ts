@@ -231,7 +231,7 @@ const rosTypes = [
 const hakoniwaTypes = rosTypes.map(type => type.replace('/msg/', '/'));
 
 export function dataTypeOptions(kind: ModuleKind = 'rtc'): readonly string[] {
-  if (kind === 'hakoniwa') return hakoniwaTypes;
+  if (kind === 'hakoniwa' || kind === 'ros1') return hakoniwaTypes;
   if (kind === 'ros2') return rosTypes;
   return rtcTypes;
 }

@@ -1,6 +1,6 @@
 import type { RTCBuilderProfile } from './RTCProfileSettings';
 
-export type ModuleKind = 'rtc' | 'hakoniwa' | 'ros2';
+export type ModuleKind = 'rtc' | 'hakoniwa' | 'ros1' | 'ros2' | 'orin';
 
 export type RTCState =
   | 'ACTIVE'
@@ -33,7 +33,22 @@ export type RTCDataPort = {
  * Service Interface
  * ========================================================= */
 
+export type OrinOperation = {
+  object: string;
+  caoClass: string;
+  method: string;
+  command: string;
+  memberKind?: "method" | "property-get";
+  overloads?: OrinOperation["arguments"][];
+  returnVariant?: { wrapper: string; arrayLength: number };
+  arguments: { name: string; type: string; direction: 'in'; optional?: boolean; repeatable?: boolean }[];
+  dataType: string;
+  source?: { url: string; section?: string };
+};
+
 export type RTCServiceInterface = {
+  orinOperation?: OrinOperation;
+  orinExecute?: OrinOperation;
   name: string;
 
   interfaceType: string;
@@ -158,7 +173,21 @@ export type Ros2CatalogParameter = {
   default?: string | number | boolean | (string | number | boolean)[];
 };
 
+export type OrinVariable = {
+  id: string;
+  object: string;
+  variableName: string;
+  dataType?: string;
+  observedLength?: number;
+};
+
+export type OrinProvider = {
+  provider: string;
+  variables: OrinVariable[];
+};
+
 export type RTCNodeData = {
+  orin?: OrinProvider;
   language?: string;
   sourceLinks?: CatalogSourceLink[];
   launch?: RTCInstalledLaunch;
